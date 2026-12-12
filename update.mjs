@@ -24,9 +24,18 @@ function compareVersion(a, b) {
 }
 
 async function fetchText(url) {
-  const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
-  if (!res.ok) throw new Error(`下载失败 HTTP ${res.status}`)
-  return await res.text()
+  let lastError = null
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20000) })
+      if (res.ok) return await res.text()
+      lastError = new Error(`HTTP ${res.status}`)
+    } catch (error) {
+      lastError = error
+    }
+    await new Promise((resolve) => setTimeout(resolve, 800))
+  }
+  throw new Error(`访问 GitHub 失败：${(lastError && lastError.message) || '超时'}`)
 }
 
 async function readManifest() {

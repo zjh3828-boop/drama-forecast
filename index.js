@@ -123,7 +123,15 @@ export function apply(ctx) {
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/ping',
-        resource: async () => json({ ok: true, version: pkg.version, time: new Date().toISOString() }),
+        resource: async () => {
+          let version = pkg.version
+          try {
+            version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
+          } catch (error) {
+            /* 退回模块加载时的版本 */
+          }
+          return json({ ok: true, version, time: new Date().toISOString() })
+        },
       }),
     )
     ctx.effect(() =>

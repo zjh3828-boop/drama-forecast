@@ -389,7 +389,8 @@ function ProjectList(props) {
   async function checkNow() {
     try {
       const res = await fetch('/api/drama-forecast/update/check', { cache: 'no-store' })
-      setUpdateInfo(await res.json())
+      const data = await res.json()
+      setUpdateInfo(data && data.ok === false ? { ...data, error: true } : data)
     } catch (err) {
       setUpdateInfo({ ok: false, error: true, message: '检查失败：访问不了 GitHub，请稍后重试' })
     }
