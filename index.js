@@ -3,6 +3,7 @@ import { runForecast } from './model.mjs'
 import { openLogin, status as loginStatus, collect as collectPlays } from './browser.mjs'
 import { checkUpdate, applyUpdate } from './update.mjs'
 import { readUsage } from './usage.mjs'
+import { exportProject } from './export.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
@@ -189,6 +190,47 @@ export function apply(ctx) {
         kind: 'exact',
         path: '/api/drama-forecast/update/apply',
         resource: async (request) => handle(applyUpdate, request),
+      }),
+    )
+    ctx.effect(() =>
+      web.register({
+        kind: 'exact',
+        path: '/api/drama-forecast/export',
+        handler: async (req, res) => {
+          const send = (status, payload) => {
+            res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+            res.end(JSON.stringify(payload))
+          }
+          const origin = req.headers.origin
+          if (origin) {
+            try {
+              if (new URL(origin).host !== req.headers.host) {
+                send(403, { ok: false, message: 'forbidden origin' })
+                return
+              }
+            } catch (error) {
+              send(403, { ok: false, message: 'forbidden origin' })
+              return
+            }
+          }
+          if (req.method !== 'POST') {
+            send(405, { ok: false, message: 'method not allowed' })
+            return
+          }
+          try {
+            const chunks = []
+            let size = 0
+            for await (const chunk of req) {
+              size += chunk.length
+              if (size > 8 * 1024 * 1024) throw new Error('请求体过大')
+              chunks.push(chunk)
+            }
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+            send(200, await exportProject(body))
+          } catch (error) {
+            send(200, { ok: false, message: String((error && error.message) || error) })
+          }
+        },
       }),
     )
     ctx.effect(() =>

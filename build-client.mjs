@@ -48,6 +48,15 @@ ${ui}
             /* ignore */
           }
         }
+        dramaPickDirectory = async () => {
+          try {
+            const service = (ctx.get && ctx.get('uiWorkspace')) || ctx.uiWorkspace
+            if (service && typeof service.pickDirectory === 'function') return await service.pickDirectory()
+          } catch (error) {
+            /* ignore */
+          }
+          return null
+        }
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
           id: 'drama-forecast',

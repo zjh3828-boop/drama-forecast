@@ -1,24 +1,25 @@
 {
-  "version": "0.5.5",
+  "version": "0.6.0",
   "dsh": "0.2.2-rc.5",
   "releasedAt": "2026-12-12",
-  "notes": "浮层改为整页样式，关闭按钮放左上角",
+  "notes": "新增导出：Word 报告 + 播放量 TXT，可选导出目录",
   "files": {
-    "index.js": "4651762ea3a3802d1f22f14a368bd88a1c577fcc8db65be5960a41c41805e4a2",
+    "index.js": "fca0f485fadb73f395a243eea763916d2476037440b36d39f2670fac407d7b46",
     "browser.mjs": "4d4b3e6bba1498623adc2ca55afe2c98f3ec18efe221bbfc73bba9593177a647",
     "usage.mjs": "6adeda147eb8f9fb023a3047b3105c6e24eb38c431898554f85e79e965179fc3",
+    "export.mjs": "78a0748f6d4024c7cba9330a9d06770595724986895da1e16089e97133ac9af6",
     "model.mjs": "7b4da31e7f6732843d6ac71536d8f037f43d2c125fd03bde8422894f7f9be9e2",
-    "ui.js": "6678742edc03ae82dccfcec7be61089e9e7e6f2f4d3a872201022cea57e6b1ad",
-    "client.js": "9cc4f783d021ee72943c287e2f64e8a5005f90a71584fea6c598ef6391dbd618",
-    "build-client.mjs": "e81739eac22834bd6e49ac0da93b812920a3d3b9a8cafdfa18691931ad295301",
+    "ui.js": "fc9199caabe0f6a9bb9b9ed8da14d58737a1f4f040c8a487247a9cbf0212193d",
+    "client.js": "1fcae38e86d41d38d697aa85481a970f5132f36db8f612ea59616edac9915173",
+    "build-client.mjs": "e5a0790ee5078b7938aa9bced2f9826a69a7055e3679136bffd07efca1b26380",
     "smoke.mjs": "3265606c6298aa8146a77e03bddb424782dc752b905f678bdb8ceb427d0f6f30",
-    "release.mjs": "9ffbeed096f03b5f02d77c10907dd832b2de8986a28c0c7c2b4d532887c3f7f0",
-    "package.json": "078071f19fe49d124861f8b5b25b132da4ba8f227a383fbe47db3539feea5ae1",
+    "release.mjs": "041ab023aed8c9fcdd9e69fb80316ba854bdd7b5d00e0f67202f99a57557abcc",
+    "package.json": "31f1d6be0ecacc30334934b34a07cf9bbe0d8220d693df00e34c60153b6eacf9",
     "cordis.patch.yml": "90b921f1229c23b319bbb1049e632f517f976e28612e967b06b0766f2097ff57",
     "icon.svg": "b7cd82717aa1d1d29c9a87b32d2386483a46c2df53edfd5272201c2a6b85375c",
     "LICENSE": "48417a03bd836a9ef7f9539ae157c613b6a7abf49c4facad1b4ff4eb74462684",
     "locale/en.json": "75ef9ca97f8d512b67c78908e6f0edab77d24e76daef26852120d7d46a07af6a",
     "locale/zh.json": "ac7cb6f0f02e5612ed6799910e95b5bdcbea82a00ed1c89770854875ae0d96d0",
-    "README.md": "b17d6958d739de09da4d3f87a2731e122dee3a4e3dfad1384fe38566129cad78"
+    "README.md": "d788b040f72fd3dc36f0642002e2914c80150fa4f2564a09c4052fff9b4efe3b"
   }
 }

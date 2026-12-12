@@ -18,6 +18,7 @@ const FILES = [
   'index.js',
   'browser.mjs',
   'usage.mjs',
+  'export.mjs',
   'model.mjs',
   'ui.js',
   'client.js',

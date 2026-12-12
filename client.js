@@ -1589,6 +1589,39 @@ function ProjectList(props) {
     }
   }, [])
 
+  async function exportOne(project) {
+    try {
+      let dir = null
+      if (typeof dramaPickDirectory === 'function') {
+        try {
+          dir = await dramaPickDirectory()
+        } catch (error) {
+          dir = null
+        }
+      }
+      if (!dir && typeof window.prompt === 'function') {
+        const typed = window.prompt('输入导出目录的完整路径（不存在的文件夹会自动创建）', '')
+        if (!typed) return
+        dir = typed
+      }
+      if (!dir) return
+      const res = await fetch('/api/drama-forecast/export', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dir, project }),
+      })
+      const data = await res.json()
+      if (!data || !data.ok) throw new Error((data && data.message) || '导出失败')
+      if (typeof window.alert === 'function') {
+        window.alert(`已导出：\n${data.docx}\n${data.txt}`)
+      }
+    } catch (error) {
+      if (typeof window.alert === 'function') {
+        window.alert(`导出失败：${error && error.message ? error.message : error}`)
+      }
+    }
+  }
+
   async function checkNow() {
     try {
       const res = await fetch('/api/drama-forecast/update/check', { cache: 'no-store' })
@@ -1682,7 +1715,7 @@ function ProjectList(props) {
           h('div', { style: S.hint }, '点右上角「＋ 新建项目」，一部剧一个；之后随时填当前总播放量即可。'))
       : shown.map((project) =>
           h('div', { key: project.id, style: { position: 'relative' } },
-            h('button', { style: { ...S.projectRow, paddingRight: 150 }, onClick: () => onOpen(project.id), type: 'button' },
+            h('button', { style: { ...S.projectRow, paddingRight: 215 }, onClick: () => onOpen(project.id), type: 'button' },
               h('div', { style: { ...S.row, gap: 8 } },
                 h('span', { style: { fontWeight: 600, fontSize: 14.5 } }, project.name),
                 project.pinned ? h('span', { style: { ...S.chip, color: 'var(--dsw-alias-brand-primary)', borderColor: 'var(--dsw-alias-brand-primary)' } }, '置顶') : null,
@@ -1696,6 +1729,25 @@ function ProjectList(props) {
                   : '点开记录第一次数据'),
             ),
             h('div', { style: { position: 'absolute', top: '50%', right: 10, transform: 'translateY(-50%)', display: 'flex', gap: 6 } },
+              h('button', {
+                type: 'button',
+                onClick: (event) => {
+                  event.stopPropagation()
+                  exportOne(project)
+                },
+                style: {
+                  background: 'transparent',
+                  border: '1px solid var(--dsw-alias-border-l2)',
+                  borderRadius: 6,
+                  color: 'var(--dsw-alias-label-secondary)',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  padding: '4px 9px',
+                  lineHeight: 1.4,
+                  whiteSpace: 'nowrap',
+                },
+                'aria-label': '导出项目数据',
+              }, '导出'),
               h('button', {
                 type: 'button',
                 onClick: (event) => {
@@ -2432,6 +2484,7 @@ function DramaForecastPanel() {
 
 // ── 左侧栏入口 ────────────────────────────────────────────────
 let dramaOpenSettings = () => {}
+let dramaPickDirectory = null
 
 const dramaOpen = {
   value: false,
@@ -2586,6 +2639,15 @@ function DramaOverlay() {
           } catch (error) {
             /* ignore */
           }
+        }
+        dramaPickDirectory = async () => {
+          try {
+            const service = (ctx.get && ctx.get('uiWorkspace')) || ctx.uiWorkspace
+            if (service && typeof service.pickDirectory === 'function') return await service.pickDirectory()
+          } catch (error) {
+            /* ignore */
+          }
+          return null
         }
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
