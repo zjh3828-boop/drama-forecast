@@ -1558,40 +1558,15 @@ function ProjectList(props) {
   const [updateInfo, setUpdateInfo] = React.useState(null)
   const [updating, setUpdating] = React.useState(false)
   const [usage, setUsage] = React.useState(null)
-  const [balanceDelta, setBalanceDelta] = React.useState(null)
 
   React.useEffect(() => {
     if (typeof fetch !== 'function') return undefined
     let alive = true
-    let recorded = false
     const load = () => {
       fetch('/api/drama-forecast/usage', { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
-          if (!alive || !data || !data.ok) return
-          setUsage(data)
-          if (recorded) return
-          recorded = true
-          const wallet = data.balance && Array.isArray(data.balance.wallets) ? data.balance.wallets[0] : null
-          if (!wallet) return
-          const now = Number(wallet.balance)
-          let record = null
-          try {
-            record = JSON.parse(window.localStorage.getItem('drama-forecast/balance/v1') || 'null')
-          } catch (error) {
-            record = null
-          }
-          const readings = record && Array.isArray(record.readings) ? record.readings.slice(-49) : []
-          const last = readings[readings.length - 1]
-          if (last && Number.isFinite(Number(last.v))) {
-            setBalanceDelta({ diff: Number(last.v) - now, at: Number(last.t) || null })
-          }
-          readings.push({ t: Date.now(), v: now })
-          try {
-            window.localStorage.setItem('drama-forecast/balance/v1', JSON.stringify({ readings }))
-          } catch (error) {
-            /* 忽略写入失败 */
-          }
+          if (alive && data && data.ok) setUsage(data)
         })
         .catch(() => {})
     }
@@ -1637,18 +1612,16 @@ function ProjectList(props) {
 
   const wallet = usage && usage.balance && Array.isArray(usage.balance.wallets) ? usage.balance.wallets[0] : null
   const bonus = usage && usage.balance && Array.isArray(usage.balance.bonus) ? usage.balance.bonus[0] : null
+  const activeSession = usage && Array.isArray(usage.sessions) && usage.sessions.length
+    ? usage.sessions.slice().sort((a, b) => Number(b.lastAt) - Number(a.lastAt))[0]
+    : null
   const usageParts = []
   if (usage) {
     usageParts.push(wallet ? `余额 ¥${Number(wallet.balance).toFixed(2)}` : '余额 —')
     if (bonus && Number(bonus.balance) > 0) usageParts.push(`赠送 ¥${Number(bonus.balance).toFixed(2)}`)
-    if (balanceDelta && Math.abs(balanceDelta.diff) >= 0.005) {
-      usageParts.push(
-        balanceDelta.diff > 0
-          ? `本次消耗 ¥${balanceDelta.diff.toFixed(2)}`
-          : `本次充值 ¥${Math.abs(balanceDelta.diff).toFixed(2)}`,
-      )
+    if (activeSession) {
+      usageParts.push(`本项目 ${fmtCompact((activeSession.input || 0) + (activeSession.output || 0))} tok`)
     }
-    if (usage.tokens) usageParts.push(`本次运行 ${fmtCompact((usage.tokens.input || 0) + (usage.tokens.output || 0))} tok`)
   }
   const usageText = usageParts.join(' · ')
 
@@ -1685,8 +1658,8 @@ function ProjectList(props) {
       usageText
         ? h('span', {
             style: { marginLeft: 'auto', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap' },
-            title: usage && usage.tokens
-              ? `输入 ${usage.tokens.input} · 输出 ${usage.tokens.output} · 缓存命中 ${usage.tokens.cacheRead} · ${usage.tokens.messages} 次请求`
+            title: activeSession
+              ? `本项目会话：输入 ${activeSession.input} · 输出 ${activeSession.output} · 缓存命中 ${activeSession.cacheRead} · ${activeSession.messages} 次请求`
               : undefined,
           }, usageText)
         : null,

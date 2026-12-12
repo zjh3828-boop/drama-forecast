@@ -227,12 +227,14 @@ async function ensureBrowser(visible) {
     if (state.visible !== visible) await setPosition(visible)
     return state
   }
-  if (state.child && state.child.exitCode === null && state.port) {
+  if (state.port) {
     const alive = await post(state.port, '/json/version').then(() => true).catch(() => false)
     if (alive) {
       if (state.visible !== visible) await setPosition(visible)
       return state
     }
+    state.port = null
+    state.child = null
   }
   await launch(visible)
   return state
