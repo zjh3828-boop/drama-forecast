@@ -509,7 +509,7 @@ function ProjectList(props) {
 }
 
 function ProjectDetail(props) {
-  const { project, onChange, onBack } = props
+  const { project, onChange, onBack, onRemove } = props
   const [quickTotal, setQuickTotal] = React.useState('')
   const [recordAt, setRecordAt] = React.useState(() => nowInput())
   const [showPaste, setShowPaste] = React.useState(false)
@@ -1039,6 +1039,16 @@ function ProjectDetail(props) {
         )
       : null,
 
+    h('div', { style: { ...S.row, marginTop: 4, marginBottom: 8 } },
+      h('button', {
+        style: { ...S.ghost, color: 'var(--dsw-alias-state-error-primary)', borderColor: 'var(--dsw-alias-state-error-primary)' },
+        onClick: () => {
+          if (window.confirm(`删除「${project.name}」？数据不可恢复。`)) onRemove(project.id)
+        },
+        type: 'button',
+      }, '删除此项目'),
+    ),
+
     loginStage !== 'idle' || loginMsg
       ? h('div', { style: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
           h('div', { style: { background: 'var(--dsw-alias-bg-layer-1)', borderRadius: 14, padding: '20px 22px', width: 330, textAlign: 'center', color: 'var(--dsw-alias-label-primary)', boxShadow: '0 12px 40px rgba(0,0,0,0.35)' } },
@@ -1130,6 +1140,6 @@ export function DramaForecastPanel() {
       )
 
   return h('div', null, banner, active
-    ? h(ProjectDetail, { project: active, onChange: (patch) => updateProject(active.id, patch), onBack: () => setActiveId(null) })
+    ? h(ProjectDetail, { project: active, onChange: (patch) => updateProject(active.id, patch), onBack: () => setActiveId(null), onRemove: removeProject })
     : h(ProjectList, { projects, onOpen: setActiveId, onCreate: createProject, onRemove: removeProject, version: hostVersion }))
 }

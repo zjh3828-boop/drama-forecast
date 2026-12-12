@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { runForecast } from './model.mjs'
 import { openLogin, status as loginStatus, collect as collectPlays } from './browser.mjs'
 import { checkUpdate, applyUpdate } from './update.mjs'
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 export const inject = ['tools']
 
@@ -120,7 +123,7 @@ export function apply(ctx) {
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/ping',
-        resource: async () => json({ ok: true, version: '0.2.0', time: new Date().toISOString() }),
+        resource: async () => json({ ok: true, version: pkg.version, time: new Date().toISOString() }),
       }),
     )
     ctx.effect(() =>
