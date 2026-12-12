@@ -45,8 +45,7 @@ function collectTokens(ctx) {
 
 function estimateCost(tokens) {
   if (!tokens) return null
-  const miss = Math.max(0, tokens.input - tokens.cacheRead)
-  const inputCost = (miss / 1e6) * PRICES.inputCacheMiss + (tokens.cacheRead / 1e6) * PRICES.inputCacheHit
+  const inputCost = (tokens.input / 1e6) * PRICES.inputCacheMiss + (tokens.cacheRead / 1e6) * PRICES.inputCacheHit
   const outputCost = (tokens.output / 1e6) * PRICES.output
   return {
     input: Number(inputCost.toFixed(4)),

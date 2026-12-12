@@ -1621,7 +1621,12 @@ function ProjectList(props) {
           )
         : null,
       usageText
-        ? h('span', { style: { marginLeft: 'auto', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap' } }, usageText)
+        ? h('span', {
+            style: { marginLeft: 'auto', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap' },
+            title: usage && usage.tokens
+              ? `输入 ${usage.tokens.input} · 输出 ${usage.tokens.output} · 缓存命中 ${usage.tokens.cacheRead} · ${usage.tokens.messages} 次请求`
+              : undefined,
+          }, usageText)
         : null,
     ),
 
