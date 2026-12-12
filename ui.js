@@ -464,7 +464,7 @@ function ProjectList(props) {
               ),
               h('div', { style: { fontSize: 12.5, color: 'var(--dsw-alias-label-secondary)', marginTop: 4 } },
                 summaries[project.id] && summaries[project.id].days
-                  ? `累计 ${fmtPlays(summaries[project.id].total)} · 昨日 ${fmtPlays(summaries[project.id].last)} · 环比 ${summaries[project.id].ratio === null ? '—' : fmtPct(summaries[project.id].ratio)} · 预计落点 ~${fmtPlays(summaries[project.id].final)}`
+                  ? `累计 ${fmtPlays(summaries[project.id].total)} · 昨日 ${fmtPlays(summaries[project.id].last)} · 环比 ${summaries[project.id].ratio === null ? '—' : fmtPct(summaries[project.id].ratio)} · 30 天落点 ~${fmtPlays(summaries[project.id].final)}`
                   : '点开记录第一次数据'),
             ),
             h('button', {

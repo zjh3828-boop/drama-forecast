@@ -513,27 +513,48 @@ function dailyTotals(snapshots) {
   return out
 }
 
-/** 列表用的轻量汇总：不算蒙特卡洛，只给累计、昨日、环比和粗估落点。 */
-function estimateFromSeries(daily) {
+/** 列表用的轻量汇总：按发布后第 30 天的同一套衰减假设，解析式估算落点。 */
+function estimateFromSeries(daily, horizonDays) {
   const trend = analyzeDaily(normalizeDaily(daily))
   if (!trend.days) {
-    return { days: 0, total: 0, last: 0, ratio: null, final: 0, phase: 'unknown', momentum: 1, last_date: '' }
+    return { days: 0, total: 0, last: 0, ratio: null, final: 0, phase: 'unknown', momentum: 1, last_date: '', remaining: 0 }
   }
   const rows = trend.rows
   const lastRow = rows[rows.length - 1]
   const prevRow = rows.length > 1 ? rows[rows.length - 2] : null
   const ratio = prevRow && prevRow.plays > 0 ? lastRow.plays / prevRow.plays - 1 : null
-  const g = clamp(median(trend.ratios.slice(-5)), 0.55, 1.0)
-  const tail = g < 0.995 ? (trend.last3 * g) / (1 - g) : trend.last3 * 21
+
+  const horizon = clamp(Math.round(num(horizonDays, 30)), 5, 90)
+  const elapsed = trend.days + 1
+  const remaining = Math.max(0, horizon - elapsed)
+  const g0 = clamp(median(trend.ratios.slice(-5)), 0.55, 1.1)
+  const climbing = g0 > 1.02
+  const decay = clamp(climbing ? 0.88 : g0, 0.55, 0.98)
+
+  let rate = trend.last3
+  let final = trend.total
+  let growth = climbing ? 2 : 0
+  for (let d = 0; d < remaining; d += 1) {
+    if (growth > 0) {
+      rate *= 1.03
+      growth -= 1
+    } else {
+      rate *= decay
+    }
+    final += rate
+  }
+
   return {
     days: trend.days,
     total: trend.total,
     last: lastRow.plays,
     ratio,
-    final: trend.total + tail,
+    final,
     phase: trend.phase,
     momentum: trend.momentum,
     last_date: lastRow.date || '',
+    remaining,
+    horizon,
   }
 }
 
@@ -1561,7 +1582,7 @@ function ProjectList(props) {
               ),
               h('div', { style: { fontSize: 12.5, color: 'var(--dsw-alias-label-secondary)', marginTop: 4 } },
                 summaries[project.id] && summaries[project.id].days
-                  ? `累计 ${fmtPlays(summaries[project.id].total)} · 昨日 ${fmtPlays(summaries[project.id].last)} · 环比 ${summaries[project.id].ratio === null ? '—' : fmtPct(summaries[project.id].ratio)} · 预计落点 ~${fmtPlays(summaries[project.id].final)}`
+                  ? `累计 ${fmtPlays(summaries[project.id].total)} · 昨日 ${fmtPlays(summaries[project.id].last)} · 环比 ${summaries[project.id].ratio === null ? '—' : fmtPct(summaries[project.id].ratio)} · 30 天落点 ~${fmtPlays(summaries[project.id].final)}`
                   : '点开记录第一次数据'),
             ),
             h('button', {
