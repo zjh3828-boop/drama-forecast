@@ -1345,14 +1345,24 @@ export function DramaOverlay() {
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
   if (!open) return null
-  return h(
+  const node = h(
     'div',
     {
+      onClick: (event) => {
+        if (event.target === event.currentTarget) dramaOpen.set(false)
+      },
       style: {
         position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.45)',
-        zIndex: 90,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100vh',
+        boxSizing: 'border-box',
+        background: 'rgba(0,0,0,0.55)',
+        zIndex: 2147483000,
+        pointerEvents: 'auto',
         overflow: 'auto',
         padding: '20px 12px',
       },
@@ -1364,10 +1374,11 @@ export function DramaOverlay() {
           position: 'relative',
           width: 'min(1080px, 96vw)',
           margin: '0 auto',
-          background: 'var(--dsw-alias-bg-base)',
+          background: 'var(--dsw-alias-bg-layer-1, #ffffff)',
+          color: 'var(--dsw-alias-label-primary)',
           borderRadius: 16,
           border: '1px solid var(--dsw-alias-border-l1)',
-          boxShadow: '0 24px 70px rgba(0,0,0,0.35)',
+          boxShadow: '0 24px 70px rgba(0,0,0,0.45)',
           minHeight: 200,
         },
       },
@@ -1399,4 +1410,13 @@ export function DramaOverlay() {
       h(DramaForecastPanel),
     ),
   )
+  if (
+    typeof document !== 'undefined' &&
+    document.body &&
+    ReactDOM &&
+    typeof ReactDOM.createPortal === 'function'
+  ) {
+    return ReactDOM.createPortal(node, document.body)
+  }
+  return node
 }

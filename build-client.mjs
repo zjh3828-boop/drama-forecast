@@ -20,6 +20,12 @@ const bundle = `window.__ModuleLoader__.load({
   id: '@local/drama-forecast',
   factory(require) {
     const React = require('react')
+    let ReactDOM = null
+    try {
+      ReactDOM = require('react-dom')
+    } catch (error) {
+      ReactDOM = null
+    }
     const h = React.createElement
 
 ${model}
