@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { runForecast } from './model.mjs'
 import { openLogin, status as loginStatus, collect as collectPlays } from './browser.mjs'
 import { checkUpdate, applyUpdate } from './update.mjs'
+import { readUsage } from './usage.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
@@ -167,6 +168,13 @@ export function apply(ctx) {
         kind: 'exact',
         path: '/api/drama-forecast/update/apply',
         resource: async () => handle(applyUpdate),
+      }),
+    )
+    ctx.effect(() =>
+      web.register({
+        kind: 'exact',
+        path: '/api/drama-forecast/usage',
+        resource: async () => handle(() => readUsage(ctx)),
       }),
     )
   }

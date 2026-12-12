@@ -1140,6 +1140,13 @@ const HISTORY_KEY = 'drama-forecast/history/v5'
 const LEGACY_SERIES_KEY = 'drama-forecast/series/v1'
 const CATEGORY_PRESETS = ['在更', '已完结', '储备', '未分类']
 
+function fmtCompact(value) {
+  const n = Number(value) || 0
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`
+  return String(Math.round(n))
+}
+
 const S = {
   page: { padding: '20px 16px 40px', maxWidth: 960, margin: '0 auto', color: 'var(--dsw-alias-label-primary)', fontSize: 14, lineHeight: 1.55 },
   h1: { fontSize: 20, fontWeight: 600, margin: '0 0 4px' },
@@ -1519,6 +1526,26 @@ function ProjectList(props) {
   const [filter, setFilter] = React.useState('全部')
   const [updateInfo, setUpdateInfo] = React.useState(null)
   const [updating, setUpdating] = React.useState(false)
+  const [usage, setUsage] = React.useState(null)
+
+  React.useEffect(() => {
+    if (typeof fetch !== 'function') return undefined
+    let alive = true
+    const load = () => {
+      fetch('/api/drama-forecast/usage', { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (alive) setUsage(data && data.ok ? data : null)
+        })
+        .catch(() => {})
+    }
+    load()
+    const timer = typeof window.setInterval === 'function' ? window.setInterval(load, 60000) : null
+    return () => {
+      alive = false
+      if (timer) window.clearInterval(timer)
+    }
+  }, [])
 
   async function checkNow() {
     try {
@@ -1552,6 +1579,17 @@ function ProjectList(props) {
     return map
   }, [projects])
 
+  const wallet = usage && usage.balance && Array.isArray(usage.balance.wallets) ? usage.balance.wallets[0] : null
+  const bonus = usage && usage.balance && Array.isArray(usage.balance.bonus) ? usage.balance.bonus[0] : null
+  const usageParts = []
+  if (usage) {
+    usageParts.push(wallet ? `余额 ¥${Number(wallet.balance).toFixed(2)}` : '余额 —')
+    if (bonus && Number(bonus.balance) > 0) usageParts.push(`赠送 ¥${Number(bonus.balance).toFixed(2)}`)
+    if (usage.tokens) usageParts.push(`本次 ${fmtCompact((usage.tokens.input || 0) + (usage.tokens.output || 0))} tok`)
+    if (usage.cost) usageParts.push(`≈¥${Number(usage.cost.total).toFixed(2)}`)
+  }
+  const usageText = usageParts.join(' · ')
+
   return h(
     'div',
     { style: S.page },
@@ -1563,9 +1601,9 @@ function ProjectList(props) {
     ),
     h('p', { style: S.sub }, `${projects.length} 部剧在跟踪。点开一部，随时填当前总播放量。`),
 
-    categories.length > 1
-      ? h('div', { style: { ...S.row, marginBottom: 12 } },
-          categories.map((cat) =>
+    h('div', { style: { ...S.row, marginBottom: 12 } },
+      categories.length > 1
+        ? categories.map((cat) =>
             h('button', {
               key: cat,
               type: 'button',
@@ -1580,9 +1618,12 @@ function ProjectList(props) {
                 borderColor: filter === cat ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)',
               },
             }, cat),
-          ),
-        )
-      : null,
+          )
+        : null,
+      usageText
+        ? h('span', { style: { marginLeft: 'auto', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', whiteSpace: 'nowrap' } }, usageText)
+        : null,
+    ),
 
     shown.length === 0
       ? h('div', { style: S.card },
