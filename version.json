@@ -2,7 +2,7 @@
   "version": "0.2.2",
   "dsh": "0.2.2-rc.5",
   "releasedAt": "2026-12-12",
-  "notes": "列表每行右侧新增删除按钮；检查更新更稳",
+  "notes": "列表每行右侧新增删除按钮；检查更新改走 GitHub API",
   "files": {
     "index.js": "902a03e7ba1e7d421e1baa04ed9594885390aaea0d4ff4bb2ed1743ad9fe5302",
     "browser.mjs": "56508ad6e59960659478670379cdc67cbcb3bf114193d5839a038b9f2976c78d",
