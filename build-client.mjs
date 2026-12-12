@@ -41,6 +41,17 @@ ${ui}
           id: 'drama-forecast',
           order: 40,
         }, DramaSectionIcon))
+        ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: 'drama-forecast-entry',
+          order: 40,
+          label: '跑量看板',
+        }, DramaSidebarAction))
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'drama-forecast-overlay',
+          order: 40,
+        }, DramaOverlay))
       },
     }
   },

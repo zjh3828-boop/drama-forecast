@@ -2419,6 +2419,122 @@ function DramaForecastPanel() {
     : h(ProjectList, { projects, onOpen: setActiveId, onCreate: createProject, onRemove: removeProject, onPin: togglePin, version: hostVersion }))
 }
 
+// ── 左侧栏入口 ────────────────────────────────────────────────
+const dramaOpen = {
+  value: false,
+  listeners: new Set(),
+  set(next) {
+    this.value = next
+    for (const listener of this.listeners) listener()
+  },
+  toggle() {
+    this.set(!this.value)
+  },
+  subscribe(listener) {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  },
+}
+
+function DramaSidebarAction(props) {
+  const [open, setOpen] = React.useState(dramaOpen.value)
+  React.useEffect(() => dramaOpen.subscribe(() => setOpen(dramaOpen.value)), [])
+  const wide = Boolean(props && props.wide)
+  return h(
+    'button',
+    {
+      type: 'button',
+      onClick: () => dramaOpen.toggle(),
+      title: '短剧跑量看板',
+      'aria-label': '短剧跑量看板',
+      'aria-pressed': open,
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: wide ? 'flex-start' : 'center',
+        gap: 8,
+        width: '100%',
+        background: open ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
+        border: 'none',
+        borderRadius: 8,
+        padding: wide ? '6px 8px' : '6px',
+        cursor: 'pointer',
+        color: open ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
+        fontSize: 13,
+      },
+    },
+    h(DramaSectionIcon, { size: 16 }),
+    wide ? h('span', { style: { whiteSpace: 'nowrap' } }, '跑量看板') : null,
+  )
+}
+
+function DramaOverlay() {
+  const [open, setOpen] = React.useState(dramaOpen.value)
+  React.useEffect(() => dramaOpen.subscribe(() => setOpen(dramaOpen.value)), [])
+  React.useEffect(() => {
+    if (!open || typeof window.addEventListener !== 'function') return undefined
+    const onKey = (event) => {
+      if (event && event.key === 'Escape') dramaOpen.set(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  if (!open) return null
+  return h(
+    'div',
+    {
+      style: {
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.45)',
+        zIndex: 90,
+        overflow: 'auto',
+        padding: '20px 12px',
+      },
+    },
+    h(
+      'div',
+      {
+        style: {
+          position: 'relative',
+          width: 'min(1080px, 96vw)',
+          margin: '0 auto',
+          background: 'var(--dsw-alias-bg-base)',
+          borderRadius: 16,
+          border: '1px solid var(--dsw-alias-border-l1)',
+          boxShadow: '0 24px 70px rgba(0,0,0,0.35)',
+          minHeight: 200,
+        },
+      },
+      h(
+        'button',
+        {
+          type: 'button',
+          onClick: () => dramaOpen.set(false),
+          'aria-label': '关闭跑量看板',
+          style: {
+            position: 'absolute',
+            top: 12,
+            right: 12,
+            zIndex: 2,
+            background: 'transparent',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            borderRadius: 8,
+            color: 'var(--dsw-alias-label-secondary)',
+            cursor: 'pointer',
+            fontSize: 14,
+            width: 30,
+            height: 30,
+            lineHeight: '26px',
+            padding: 0,
+          },
+        },
+        '✕',
+      ),
+      h(DramaForecastPanel),
+    ),
+  )
+}
 
     return {
       inject: ['slots'],
@@ -2435,6 +2551,17 @@ function DramaForecastPanel() {
           id: 'drama-forecast',
           order: 40,
         }, DramaSectionIcon))
+        ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: 'drama-forecast-entry',
+          order: 40,
+          label: '跑量看板',
+        }, DramaSidebarAction))
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'drama-forecast-overlay',
+          order: 40,
+        }, DramaOverlay))
       },
     }
   },
