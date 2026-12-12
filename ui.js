@@ -413,7 +413,7 @@ function ProjectList(props) {
   const shown = filter === '全部' ? projects : projects.filter((p) => (p.category || '未分类') === filter)
   const summaries = React.useMemo(() => {
     const map = {}
-    for (const project of projects) map[project.id] = estimateFromSeries(dailyFromSnapshots(project.snapshots))
+    for (const project of projects) map[project.id] = estimateFromSnapshots(project.snapshots)
     return map
   }, [projects])
 

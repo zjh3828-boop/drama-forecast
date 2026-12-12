@@ -507,6 +507,21 @@ export function dailyTotals(snapshots) {
   return out
 }
 
+/** 列表用：以最后一条快照的真实累计为基数，避免丢掉首日基线。 */
+export function estimateFromSnapshots(snapshots, horizonDays) {
+  const rows = (Array.isArray(snapshots) ? snapshots : [])
+    .map((item) => ({ t: new Date(item && item.t).getTime(), total: num(item && item.total, NaN) }))
+    .filter((item) => Number.isFinite(item.t) && Number.isFinite(item.total))
+    .sort((a, b) => a.t - b.t)
+  if (!rows.length) {
+    return { days: 0, total: 0, last: 0, ratio: null, final: 0, phase: 'unknown', momentum: 1, last_date: '', remaining: 0, horizon: 30 }
+  }
+  const estimate = estimateFromSeries(dailyFromSnapshots(snapshots), horizonDays)
+  const lastTotal = rows[rows.length - 1].total
+  const baseline = lastTotal - (estimate.total || 0)
+  return { ...estimate, total: lastTotal, final: (estimate.final || 0) + baseline }
+}
+
 /** 列表用的轻量汇总：按发布后第 30 天的同一套衰减假设，解析式估算落点。 */
 export function estimateFromSeries(daily, horizonDays) {
   const trend = analyzeDaily(normalizeDaily(daily))
