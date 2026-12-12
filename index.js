@@ -1,5 +1,6 @@
 import { runForecast } from './model.mjs'
 import { openLogin, status as loginStatus, collect as collectPlays } from './browser.mjs'
+import { checkUpdate, applyUpdate } from './update.mjs'
 
 export const inject = ['tools']
 
@@ -119,7 +120,7 @@ export function apply(ctx) {
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/ping',
-        resource: async () => json({ ok: true, version: '0.1.0', time: new Date().toISOString() }),
+        resource: async () => json({ ok: true, version: '0.2.0', time: new Date().toISOString() }),
       }),
     )
     ctx.effect(() =>
@@ -141,6 +142,20 @@ export function apply(ctx) {
         kind: 'exact',
         path: '/api/drama-forecast/login/status',
         resource: async () => handle(loginStatus),
+      }),
+    )
+    ctx.effect(() =>
+      web.register({
+        kind: 'exact',
+        path: '/api/drama-forecast/update/check',
+        resource: async () => handle(checkUpdate),
+      }),
+    )
+    ctx.effect(() =>
+      web.register({
+        kind: 'exact',
+        path: '/api/drama-forecast/update/apply',
+        resource: async () => handle(applyUpdate),
       }),
     )
   }

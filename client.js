@@ -1480,6 +1480,31 @@ function DramaSectionIcon(props) {
 function ProjectList(props) {
   const { projects, onOpen, onCreate, onRemove } = props
   const [filter, setFilter] = React.useState('全部')
+  const [updateInfo, setUpdateInfo] = React.useState(null)
+  const [updating, setUpdating] = React.useState(false)
+
+  async function checkNow() {
+    try {
+      const res = await fetch('/api/drama-forecast/update/check', { cache: 'no-store' })
+      setUpdateInfo(await res.json())
+    } catch (err) {
+      setUpdateInfo({ ok: false, error: true, message: '检查失败：访问不了 GitHub，请稍后重试' })
+    }
+  }
+
+  async function applyNow() {
+    setUpdating(true)
+    try {
+      const res = await fetch('/api/drama-forecast/update/apply', { cache: 'no-store' })
+      const data = await res.json()
+      setUpdateInfo((prev) => ({ ...(prev || {}), ...data, applied: Boolean(data.ok) }))
+    } catch (err) {
+      setUpdateInfo((prev) => ({ ...(prev || {}), applied: false, message: '更新失败，请稍后重试' }))
+    } finally {
+      setUpdating(false)
+    }
+  }
+
   const categories = ['全部'].concat(Array.from(new Set(projects.map((p) => p.category || '未分类'))))
   const shown = filter === '全部' ? projects : projects.filter((p) => (p.category || '未分类') === filter)
   const summaries = React.useMemo(() => {
@@ -1493,7 +1518,8 @@ function ProjectList(props) {
     { style: S.page },
     h('div', { style: { ...S.row, marginBottom: 4 } },
       h('h1', { style: S.h1 }, '短剧跑量看板'),
-      h('button', { style: { ...S.primary, marginLeft: 'auto' }, onClick: onCreate, type: 'button' }, '＋ 新建项目'),
+      h('button', { style: { ...S.ghost, marginLeft: 'auto' }, onClick: checkNow, type: 'button' }, '检查更新'),
+      h('button', { style: S.primary, onClick: onCreate, type: 'button' }, '＋ 新建项目'),
     ),
     h('p', { style: S.sub }, `${projects.length} 部剧在跟踪。点开一部，随时填当前总播放量。`),
 
@@ -1547,6 +1573,34 @@ function ProjectList(props) {
             }, '×'),
           ),
         ),
+
+    updateInfo
+      ? h('div', { style: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
+          h('div', { style: { background: 'var(--dsw-alias-bg-layer-1)', borderRadius: 14, padding: '20px 22px', width: 360, color: 'var(--dsw-alias-label-primary)', boxShadow: '0 12px 40px rgba(0,0,0,0.35)' } },
+            h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 10 } }, '版本更新'),
+            updateInfo.error
+              ? h('div', { style: { fontSize: 13, color: 'var(--dsw-alias-state-error-primary)' } }, updateInfo.message)
+              : h('div', null,
+                  h('div', { style: { fontSize: 13, marginBottom: 6 } },
+                    `当前 v${updateInfo.current || '?'} · 最新 v${updateInfo.latest || '?'}`),
+                  updateInfo.notes
+                    ? h('div', { style: { fontSize: 12.5, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.6, marginBottom: 6 } }, updateInfo.notes)
+                    : null,
+                  h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 10 } },
+                    `对应 DSH ${updateInfo.dsh || '—'}${updateInfo.releasedAt ? ` · ${updateInfo.releasedAt}` : ''}`),
+                  updateInfo.applied
+                    ? h('div', { style: { fontSize: 13, color: 'var(--dsw-alias-state-success-primary)', lineHeight: 1.6 } },
+                        updateInfo.message || '已更新，请重启 DSH 生效')
+                    : updateInfo.updateAvailable
+                      ? h('button', { style: S.primary, onClick: applyNow, disabled: updating, type: 'button' }, updating ? '更新中…' : '立即更新')
+                      : h('div', { style: { fontSize: 13 } }, '已经是最新版本'),
+                ),
+            h('div', { style: { ...S.row, marginTop: 14 } },
+              h('button', { style: S.ghost, onClick: () => setUpdateInfo(null), type: 'button' }, '关闭'),
+            ),
+          ),
+        )
+      : null,
   )
 }
 
