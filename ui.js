@@ -1285,6 +1285,8 @@ export function DramaForecastPanel() {
 }
 
 // ── 左侧栏入口 ────────────────────────────────────────────────
+let dramaOpenSettings = () => {}
+
 const dramaOpen = {
   value: false,
   listeners: new Set(),
@@ -1309,7 +1311,11 @@ export function DramaSidebarAction(props) {
     'button',
     {
       type: 'button',
-      onClick: () => dramaOpen.toggle(),
+      onClick: () => {
+        const canPortal = typeof document !== 'undefined' && document.body && portalTarget
+        if (canPortal) dramaOpen.toggle()
+        else dramaOpenSettings()
+      },
       title: '短剧跑量看板',
       'aria-label': '短剧跑量看板',
       'aria-pressed': open,
@@ -1413,10 +1419,10 @@ export function DramaOverlay() {
   if (
     typeof document !== 'undefined' &&
     document.body &&
-    ReactDOM &&
-    typeof ReactDOM.createPortal === 'function'
+    portalTarget &&
+    typeof portalTarget.createPortal === 'function'
   ) {
-    return ReactDOM.createPortal(node, document.body)
+    return portalTarget.createPortal(node, document.body)
   }
   return node
 }

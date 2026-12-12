@@ -26,6 +26,11 @@ const bundle = `window.__ModuleLoader__.load({
     } catch (error) {
       ReactDOM = null
     }
+    const portalTarget = ReactDOM && typeof ReactDOM.createPortal === 'function'
+      ? ReactDOM
+      : ReactDOM && ReactDOM.default && typeof ReactDOM.default.createPortal === 'function'
+        ? ReactDOM.default
+        : null
     const h = React.createElement
 
 ${model}
@@ -36,6 +41,13 @@ ${ui}
       inject: ['slots'],
       __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey },
       apply(ctx) {
+        dramaOpenSettings = () => {
+          try {
+            if (ctx.layout && typeof ctx.layout.selectPanel === 'function') ctx.layout.selectPanel('settings')
+          } catch (error) {
+            /* ignore */
+          }
+        }
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
           id: 'drama-forecast',

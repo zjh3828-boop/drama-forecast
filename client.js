@@ -8,6 +8,11 @@ window.__ModuleLoader__.load({
     } catch (error) {
       ReactDOM = null
     }
+    const portalTarget = ReactDOM && typeof ReactDOM.createPortal === 'function'
+      ? ReactDOM
+      : ReactDOM && ReactDOM.default && typeof ReactDOM.default.createPortal === 'function'
+        ? ReactDOM.default
+        : null
     const h = React.createElement
 
 // 短剧增量推演 · 纯计算内核
@@ -2426,6 +2431,8 @@ function DramaForecastPanel() {
 }
 
 // ── 左侧栏入口 ────────────────────────────────────────────────
+let dramaOpenSettings = () => {}
+
 const dramaOpen = {
   value: false,
   listeners: new Set(),
@@ -2450,7 +2457,11 @@ function DramaSidebarAction(props) {
     'button',
     {
       type: 'button',
-      onClick: () => dramaOpen.toggle(),
+      onClick: () => {
+        const canPortal = typeof document !== 'undefined' && document.body && portalTarget
+        if (canPortal) dramaOpen.toggle()
+        else dramaOpenSettings()
+      },
       title: '短剧跑量看板',
       'aria-label': '短剧跑量看板',
       'aria-pressed': open,
@@ -2554,10 +2565,10 @@ function DramaOverlay() {
   if (
     typeof document !== 'undefined' &&
     document.body &&
-    ReactDOM &&
-    typeof ReactDOM.createPortal === 'function'
+    portalTarget &&
+    typeof portalTarget.createPortal === 'function'
   ) {
-    return ReactDOM.createPortal(node, document.body)
+    return portalTarget.createPortal(node, document.body)
   }
   return node
 }
@@ -2566,6 +2577,13 @@ function DramaOverlay() {
       inject: ['slots'],
       __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey },
       apply(ctx) {
+        dramaOpenSettings = () => {
+          try {
+            if (ctx.layout && typeof ctx.layout.selectPanel === 'function') ctx.layout.selectPanel('settings')
+          } catch (error) {
+            /* ignore */
+          }
+        }
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
           id: 'drama-forecast',
