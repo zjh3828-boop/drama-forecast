@@ -1289,6 +1289,7 @@ function loadProjects() {
         genre: project.genre || 'zhanshen',
         episodes: Number(project.episodes) || 70,
         snapshots: isValidSnapshots(project.snapshots && project.snapshots.length ? project.snapshots : migrateSeries(project.series)),
+        pinned: Boolean(project.pinned),
         createdAt: project.createdAt || Date.now(),
         updatedAt: project.updatedAt || Date.now(),
       }))
