@@ -1527,6 +1527,7 @@ function ProjectList(props) {
   const [updateInfo, setUpdateInfo] = React.useState(null)
   const [updating, setUpdating] = React.useState(false)
   const [usage, setUsage] = React.useState(null)
+  const [balanceBase, setBalanceBase] = React.useState(null)
 
   React.useEffect(() => {
     if (typeof fetch !== 'function') return undefined
@@ -1535,7 +1536,28 @@ function ProjectList(props) {
       fetch('/api/drama-forecast/usage', { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
-          if (alive) setUsage(data && data.ok ? data : null)
+          if (!alive || !data || !data.ok) return
+          setUsage(data)
+          const wallet = data.balance && Array.isArray(data.balance.wallets) ? data.balance.wallets[0] : null
+          if (!wallet) return
+          const now = Number(wallet.balance)
+          const today = new Date().toISOString().slice(0, 10)
+          let record = null
+          try {
+            record = JSON.parse(window.localStorage.getItem('drama-forecast/balance/v1') || 'null')
+          } catch (error) {
+            record = null
+          }
+          if (!record || record.day !== today || !Number.isFinite(Number(record.first))) {
+            record = { day: today, first: now }
+          }
+          record.last = now
+          try {
+            window.localStorage.setItem('drama-forecast/balance/v1', JSON.stringify(record))
+          } catch (error) {
+            /* 忽略写入失败 */
+          }
+          setBalanceBase(record)
         })
         .catch(() => {})
     }
@@ -1585,8 +1607,11 @@ function ProjectList(props) {
   if (usage) {
     usageParts.push(wallet ? `余额 ¥${Number(wallet.balance).toFixed(2)}` : '余额 —')
     if (bonus && Number(bonus.balance) > 0) usageParts.push(`赠送 ¥${Number(bonus.balance).toFixed(2)}`)
+    if (balanceBase && usage.balance && wallet) {
+      const spent = Number(balanceBase.first) - Number(wallet.balance)
+      if (spent > 0.005) usageParts.push(`较首次 -¥${spent.toFixed(2)}`)
+    }
     if (usage.tokens) usageParts.push(`本次 ${fmtCompact((usage.tokens.input || 0) + (usage.tokens.output || 0))} tok`)
-    if (usage.cost) usageParts.push(`≈¥${Number(usage.cost.total).toFixed(2)}`)
   }
   const usageText = usageParts.join(' · ')
 

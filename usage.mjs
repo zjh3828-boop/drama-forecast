@@ -1,14 +1,7 @@
-// 余额 + 本次运行 token 用量 + 估算花费
+// 余额 + 本次运行 token 用量
 import { readFileSync } from 'node:fs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
-
-// 按 DeepSeek 公开价（元 / 百万 token）估算，可在面板里改
-const PRICES = {
-  inputCacheMiss: 2,
-  inputCacheHit: 0.2,
-  output: 3,
-}
 
 function collectTokens(ctx) {
   const sessions = ctx.get('sessions')
@@ -40,19 +33,14 @@ function collectTokens(ctx) {
       messages += 1
     }
   }
-  return { input, output, cacheRead, cacheWrite, reasoning, messages, sessions: live }
-}
-
-function estimateCost(tokens) {
-  if (!tokens) return null
-  const inputCost = (tokens.input / 1e6) * PRICES.inputCacheMiss + (tokens.cacheRead / 1e6) * PRICES.inputCacheHit
-  const outputCost = (tokens.output / 1e6) * PRICES.output
   return {
-    input: Number(inputCost.toFixed(4)),
-    output: Number(outputCost.toFixed(4)),
-    total: Number((inputCost + outputCost).toFixed(4)),
-    currency: 'CNY',
-    prices: { ...PRICES },
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    reasoning,
+    messages,
+    sessions: live,
   }
 }
 
@@ -85,6 +73,5 @@ export async function readUsage(ctx) {
     at: new Date().toISOString(),
     balance,
     tokens,
-    cost: estimateCost(tokens),
   }
 }
