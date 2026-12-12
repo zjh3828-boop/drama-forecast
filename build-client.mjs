@@ -28,6 +28,7 @@ ${ui}
 
     return {
       inject: ['slots'],
+      __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey },
       apply(ctx) {
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',

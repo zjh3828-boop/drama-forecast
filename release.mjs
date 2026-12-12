@@ -17,6 +17,7 @@ const argOf = (name, fallback) => {
 const FILES = [
   'index.js',
   'browser.mjs',
+  'usage.mjs',
   'model.mjs',
   'ui.js',
   'client.js',

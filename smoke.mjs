@@ -171,4 +171,25 @@ find(tree, (n) => n.type === 'button' && JSON.stringify(n).includes('新项目 1
 tree = render()
 assert(text(tree).includes('损坏记录'), '坏历史未提示')
 
+// 7. 00:30 归日 + 列表基线 + 倒序拦截
+const t = mod.__test
+const day = t.analyzeSnapshots([
+  { t: '2026-12-11T20:00:00', total: 12800000 },
+  { t: '2026-12-12T00:03:00', total: 13000000 },
+  { t: '2026-12-12T10:00:00', total: 14000000 },
+])
+assert(day.today_count === 1, '00:03 的记录没有归到前一天')
+assert(Math.round(day.today) === 1000000, '较前一日收盘没有用归日后的基线')
+
+const est = t.estimateFromSnapshots([
+  { t: '2026-12-07T10:00:00', total: 150000 },
+  { t: '2026-12-08T10:00:00', total: 152000 },
+  { t: '2026-12-09T10:00:00', total: 154000 },
+])
+assert(Math.round(est.total) === 154000, '列表累计丢了首日基线')
+assert(est.final >= est.total, '30 天落点小于当前累计')
+
+const bad = t.mergeSnapshots([{ t: '2026-12-11T09:00:00', total: 100 }], [{ t: '2026-12-11T10:00:00', total: 50 }])
+assert(Boolean(bad.error), '倒序/倒退的数据没有被拦截')
+
 console.log('all smoke checks passed')

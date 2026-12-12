@@ -443,12 +443,14 @@ export function projectTodayClose(snapshots, nowMs) {
     .filter((item) => Number.isFinite(item.t) && Number.isFinite(item.total))
     .sort((a, b) => a.t - b.t)
   const now = Number.isFinite(nowMs) ? nowMs : Date.now()
-  const todayKey = localDayKey(now)
-  const todayRows = rows.filter((row) => localDayKey(row.t) === todayKey)
+  const todayKey = dataDayKey(now)
+  const todayRows = rows.filter((row) => dataDayKey(row.t) === todayKey)
   if (!todayRows.length) return null
+  // 00:00–00:30 的记录归前一天，此时"今天的收盘"已经过去，不做预测
+  if (todayKey !== localDayKey(now)) return null
 
   const lastToday = todayRows[todayRows.length - 1]
-  const before = rows.filter((row) => localDayKey(row.t) < todayKey)
+  const before = rows.filter((row) => dataDayKey(row.t) < todayKey)
   const baseline = before.length ? before[before.length - 1].total : todayRows[0].total
   const addedSoFar = lastToday.total - baseline
 

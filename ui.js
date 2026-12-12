@@ -14,6 +14,23 @@ function fmtCompact(value) {
   return String(Math.round(n))
 }
 
+// 合并快照：同一分钟覆盖，按时间排序，并拒绝让序列倒退的数据
+function mergeSnapshots(base, adds) {
+  const minuteKey = (iso) => Math.floor(new Date(iso).getTime() / 60000)
+  const map = new Map()
+  for (const row of base || []) map.set(minuteKey(row.t), row)
+  for (const row of adds || []) map.set(minuteKey(row.t), row)
+  const next = Array.from(map.values()).sort((a, b) => new Date(a.t) - new Date(b.t))
+  for (let i = 1; i < next.length; i += 1) {
+    if (Number(next[i].total) < Number(next[i - 1].total)) {
+      return {
+        error: `序列会倒退：${fmtFullDateTime(next[i].t)} ${fmtPlays(next[i].total)} 小于前一条 ${fmtPlays(next[i - 1].total)}`,
+      }
+    }
+  }
+  return { next }
+}
+
 const S = {
   page: { padding: '20px 16px 40px', maxWidth: 960, margin: '0 auto', color: 'var(--dsw-alias-label-primary)', fontSize: 14, lineHeight: 1.55 },
   h1: { fontSize: 20, fontWeight: 600, margin: '0 0 4px' },
@@ -118,13 +135,24 @@ function parseTotals(text) {
     }
     const unit = (match[2] || '').toLowerCase()
     const total = unit === '亿' ? value * 1e8 : unit === '万' || unit === 'w' ? value * 1e4 : unit === '千' || unit === 'k' ? value * 1e3 : value >= 10000 ? value : value * 1e4
-    let when
+    let when = null
     if (date) {
-      const parsed = new Date(date.replace(/年|月/g, '-').replace(/日/g, ''))
-      when = Number.isNaN(parsed.getTime()) ? new Date(base.getTime() + cursor * 60000) : new Date(parsed.getTime() + 12 * 3600000)
-    } else {
-      when = new Date(base.getTime() + cursor * 60000)
+      const parts = date.match(/^(?:(\d{4})[-/.年])?(\d{1,2})[-/.月](\d{1,2})日?$/)
+      if (parts) {
+        const year = parts[1] ? Number(parts[1]) : base.getFullYear()
+        const month = Number(parts[2])
+        const day = Number(parts[3])
+        const candidate = new Date(year, month - 1, day, 12, 0, 0)
+        if (!Number.isNaN(candidate.getTime()) && candidate.getMonth() === month - 1) {
+          // 不带年份的日期如果跑到未来，按去年算
+          if (!parts[1] && candidate.getTime() - base.getTime() > 183 * 86400000) {
+            candidate.setFullYear(year - 1)
+          }
+          when = candidate
+        }
+      }
     }
+    if (!when) when = new Date(base.getTime() + cursor * 60000)
     rows.push({ t: when.toISOString(), total })
     cursor += 1
   }
@@ -484,7 +512,7 @@ function ProjectList(props) {
           : `本次充值 ¥${Math.abs(balanceDelta.diff).toFixed(2)}`,
       )
     }
-    if (usage.tokens) usageParts.push(`本次 ${fmtCompact((usage.tokens.input || 0) + (usage.tokens.output || 0))} tok`)
+    if (usage.tokens) usageParts.push(`本次运行 ${fmtCompact((usage.tokens.input || 0) + (usage.tokens.output || 0))} tok`)
   }
   const usageText = usageParts.join(' · ')
 
@@ -741,24 +769,17 @@ function ProjectDetail(props) {
       return
     }
     const total = totalWan * 1e4
-    const last = project.snapshots[project.snapshots.length - 1]
-    if (last && total < last.total) {
-      setPasteMsg(`总播放不能比上次小（上次 ${fmtPlays(last.total)}）。`)
-      return
-    }
     const picked = new Date(recordAt)
     const when = Number.isNaN(picked.getTime()) || Math.abs(Date.now() - picked.getTime()) < 60000 ? new Date() : picked
-    const minuteKey = (iso) => Math.floor(new Date(iso).getTime() / 60000)
-    const key = minuteKey(when.toISOString())
-    const existing = project.snapshots.findIndex((row) => minuteKey(row.t) === key)
-    const next =
-      existing >= 0
-        ? project.snapshots.map((row, index) => (index === existing ? { ...row, total } : row))
-        : project.snapshots.concat([{ t: when.toISOString(), total }])
-    onChange({ snapshots: next })
+    const merged = mergeSnapshots(project.snapshots, [{ t: when.toISOString(), total }])
+    if (merged.error) {
+      setPasteMsg(merged.error)
+      return
+    }
+    onChange({ snapshots: merged.next })
     setQuickTotal('')
     setPasteMsg('')
-    recompute(true, dailyFromSnapshots(next), total)
+    recompute(true, dailyFromSnapshots(merged.next), total)
   }
 
   function applyPaste() {
@@ -767,10 +788,16 @@ function ProjectDetail(props) {
       setPasteMsg('没识别出数字，换个写法再试。')
       return
     }
-    const next = project.snapshots.concat(rows).sort((a, b) => new Date(a.t) - new Date(b.t))
+    const merged = mergeSnapshots(project.snapshots, rows)
+    if (merged.error) {
+      setPasteMsg(merged.error)
+      return
+    }
+    const next = merged.next
+    const added = next.length - project.snapshots.length
     onChange({ snapshots: next })
     setPasteText('')
-    setPasteMsg(`已追加 ${rows.length} 条${ignored ? `，跳过 ${ignored} 行` : ''}。`)
+    setPasteMsg(`已写入 ${rows.length} 条（新增 ${Math.max(0, added)} 条${ignored ? `，跳过 ${ignored} 行` : ''}）。`)
     const nextLive = analyzeSnapshots(next)
     recompute(true, dailyFromSnapshots(next), nextLive.last ? nextLive.last.total : 0)
   }
@@ -813,6 +840,10 @@ function ProjectDetail(props) {
           return
         }
         if (data && data.stage === 'scanned') setLoginStage('scanned')
+        if (data && data.running === false) {
+          setLoginStage('idle')
+          setLoginMsg('登录窗口已关闭，再点一次「从抖音抓取并记录」重试。')
+        }
       } catch (error) {
         /* 轮询失败下一轮再试 */
       }
@@ -838,22 +869,39 @@ function ProjectDetail(props) {
         setPasteMsg(`采集失败：${(data && (data.message || data.error)) || '未知原因'}`)
         return
       }
-      const items = Array.isArray(data.items) ? data.items : []
-      const hit = items.find(
-        (item) => item.title === project.name || item.title.includes(project.name) || project.name.includes(item.title),
+      const items = (Array.isArray(data.items) ? data.items : []).filter(
+        (item) => item && Number.isFinite(Number(item.plays)),
       )
-      if (!hit || !Number.isFinite(Number(hit.plays))) {
+      const name = String(project.name || '').trim()
+      let hit = items.find((item) => item.title === name)
+      if (!hit && name) {
+        const candidates = items.filter(
+          (item) => item.title && (item.title.includes(name) || name.includes(item.title)),
+        )
+        if (candidates.length === 1) hit = candidates[0]
+        else if (candidates.length > 1) {
+          setPasteMsg(
+            `抓到 ${candidates.length} 部名字相近的剧：${candidates.slice(0, 5).map((item) => item.title).join('、')}。把项目名写完整些再试。`,
+          )
+          return
+        }
+      }
+      if (!hit) {
         setPasteMsg(`采集到了 ${items.length} 部剧，但没找到「${project.name}」。`)
         return
       }
-      const t = new Date().toISOString()
-      const next = project.snapshots.concat([{ t, total: Number(hit.plays) }]).sort((a, b) => new Date(a.t) - new Date(b.t))
-      onChange({ snapshots: next })
-      const delta = Number(data.deltaPlays)
+      const previousTotal = project.snapshots.length ? project.snapshots[project.snapshots.length - 1].total : null
+      const merged = mergeSnapshots(project.snapshots, [{ t: new Date().toISOString(), total: Number(hit.plays) }])
+      if (merged.error) {
+        setPasteMsg(`采到 ${hit.raw || fmtPlays(hit.plays)}，比上次小，先不记录（可能是平台缓存）。`)
+        return
+      }
+      onChange({ snapshots: merged.next })
+      const delta = previousTotal === null ? null : Number(hit.plays) - previousTotal
       setPasteMsg(
-        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${Number.isFinite(delta) && delta !== 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}`,
+        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}`,
       )
-      recompute(true, dailyFromSnapshots(next), Number(hit.plays))
+      recompute(true, dailyFromSnapshots(merged.next), Number(hit.plays))
     } catch (err) {
       setPasteMsg(`采集失败：${err && err.message ? err.message : '无法连接本地采集接口'}`)
     } finally {
@@ -876,7 +924,7 @@ function ProjectDetail(props) {
   const trend = r ? r.trend : null
   const lastInterval = live.intervals.length ? live.intervals[live.intervals.length - 1] : null
   const perMinute = Math.max(live.last_rate, 0) / 1e4
-  const lastIsToday = live.last ? new Date(live.last.t).toDateString() === new Date().toDateString() : false
+  const lastIsToday = live.last ? dataDayKey(live.last.t) === dataDayKey(Date.now()) : false
   const dayClose = project.snapshots.length ? projectTodayClose(project.snapshots) : null
 
   return h(
@@ -964,7 +1012,15 @@ function ProjectDetail(props) {
                 tableRows.length === project.snapshots.length
                   ? `${project.snapshots.length} 次记录 · 累计 ${fmtPlays(live.last ? live.last.total : 0)}`
                   : `显示 ${tableRows.length} / ${project.snapshots.length} 次记录（按上方日期区间）`),
-              h('button', { style: S.ghost, onClick: () => onChange({ snapshots: [] }), type: 'button' }, '清空'),
+              h('button', {
+                style: S.ghost,
+                onClick: () => {
+                  if (window.confirm(`清空「${project.name}」的全部 ${project.snapshots.length} 条记录？不可恢复。`)) {
+                    onChange({ snapshots: [] })
+                  }
+                },
+                type: 'button',
+              }, '清空'),
             ),
             h('div', { style: { marginTop: 8 } },
               h('select', {

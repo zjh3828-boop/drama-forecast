@@ -6,8 +6,10 @@
 
 | 文件 | 作用 |
 |---|---|
-| `index.js` | 插件入口：注册 `drama_forecast` 工具和三条本地路由 |
+| `index.js` | 插件入口：注册 `drama_forecast` 工具和本地路由 |
 | `browser.mjs` | 浏览器管理：启动 Chrome/Edge、登录、抓取 |
+| `update.mjs` | 自更新：从 GitHub 拉清单、校验哈希、覆盖文件 |
+| `usage.mjs` | 余额和 token 用量（会话事件汇总） |
 | `model.mjs` | 计算内核：趋势、衰减、蒙特卡洛、当日收盘预测、按日聚合 |
 | `ui.js` | 面板界面源码 |
 | `client.js` | 面板界面构建产物（浏览器实际加载这个） |
@@ -22,6 +24,8 @@
 4. 面板调 `GET /api/drama-forecast/login`：浏览器窗口移到屏幕内、打开抖音登录框
 5. 面板每 1.5 秒轮询 `GET /api/drama-forecast/login/status`：`waiting` / `scanned` / `success`
 6. 登录成功后窗口移出屏幕，自动重试抓取
+
+所有本地路由都会拒绝带外部 `Origin` 的请求，防止别的网页偷偷触发抓取/更新。
 
 浏览器配置目录：`%USERPROFILE%\.dsh\drama-forecast-browser\<chrome|edge>\`，登录态持久化。`last-browser.json` 记录上次用的浏览器，避免来回切换。
 

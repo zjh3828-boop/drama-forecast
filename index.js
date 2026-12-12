@@ -109,7 +109,27 @@ function json(payload) {
   })
 }
 
-async function handle(operation) {
+function originAllowed(request) {
+  let origin = null
+  try {
+    origin = request && request.headers ? request.headers.get('origin') : null
+  } catch (error) {
+    origin = null
+  }
+  if (!origin) return true
+  try {
+    const host = new URL(origin).host
+    const self = request.headers.get('host')
+    return Boolean(self) && host === self
+  } catch (error) {
+    return false
+  }
+}
+
+async function handle(operation, request) {
+  if (!originAllowed(request)) {
+    return json({ ok: false, message: 'forbidden origin' })
+  }
   try {
     return json(await operation())
   } catch (error) {
@@ -124,7 +144,8 @@ export function apply(ctx) {
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/ping',
-        resource: async () => {
+        resource: async (request) => {
+          if (!originAllowed(request)) return json({ ok: false, message: 'forbidden origin' })
           let version = pkg.version
           try {
             version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
@@ -139,42 +160,42 @@ export function apply(ctx) {
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/collect',
-        resource: async () => handle(collectPlays),
+        resource: async (request) => handle(collectPlays, request),
       }),
     )
     ctx.effect(() =>
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/login',
-        resource: async () => handle(openLogin),
+        resource: async (request) => handle(openLogin, request),
       }),
     )
     ctx.effect(() =>
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/login/status',
-        resource: async () => handle(loginStatus),
+        resource: async (request) => handle(loginStatus, request),
       }),
     )
     ctx.effect(() =>
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/update/check',
-        resource: async () => handle(checkUpdate),
+        resource: async (request) => handle(checkUpdate, request),
       }),
     )
     ctx.effect(() =>
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/update/apply',
-        resource: async () => handle(applyUpdate),
+        resource: async (request) => handle(applyUpdate, request),
       }),
     )
     ctx.effect(() =>
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/usage',
-        resource: async () => handle(() => readUsage(ctx)),
+        resource: async (request) => handle(() => readUsage(ctx), request),
       }),
     )
   }
