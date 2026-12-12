@@ -192,4 +192,10 @@ assert(est.final >= est.total, '30 天落点小于当前累计')
 const bad = t.mergeSnapshots([{ t: '2026-12-11T09:00:00', total: 100 }], [{ t: '2026-12-11T10:00:00', total: 50 }])
 assert(Boolean(bad.error), '倒序/倒退的数据没有被拦截')
 
+const many = []
+for (let i = 0; i < 1000; i += 1) many.push({ t: new Date(2026, 0, 1, 0, i).toISOString(), total: i + 1 })
+const capped = t.mergeSnapshots([], many)
+assert(capped.next.length === 999, '每个项目 999 条上限未生效')
+assert(capped.dropped === 1, '超出上限时没有记录删除条数')
+
 console.log('all smoke checks passed')

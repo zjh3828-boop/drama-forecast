@@ -1141,6 +1141,8 @@ const PROJECTS_KEY = 'drama-forecast/projects/v1'
 const HISTORY_KEY = 'drama-forecast/history/v5'
 const LEGACY_SERIES_KEY = 'drama-forecast/series/v1'
 const CATEGORY_PRESETS = ['在更', '已完结', '储备', '未分类']
+const MAX_SNAPSHOTS = 999
+const MAX_HISTORY = 999
 
 function fmtCompact(value) {
   const n = Number(value) || 0
@@ -1155,15 +1157,16 @@ function mergeSnapshots(base, adds) {
   const map = new Map()
   for (const row of base || []) map.set(minuteKey(row.t), row)
   for (const row of adds || []) map.set(minuteKey(row.t), row)
-  const next = Array.from(map.values()).sort((a, b) => new Date(a.t) - new Date(b.t))
-  for (let i = 1; i < next.length; i += 1) {
-    if (Number(next[i].total) < Number(next[i - 1].total)) {
+  const sorted = Array.from(map.values()).sort((a, b) => new Date(a.t) - new Date(b.t))
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (Number(sorted[i].total) < Number(sorted[i - 1].total)) {
       return {
-        error: `序列会倒退：${fmtFullDateTime(next[i].t)} ${fmtPlays(next[i].total)} 小于前一条 ${fmtPlays(next[i - 1].total)}`,
+        error: `序列会倒退：${fmtFullDateTime(sorted[i].t)} ${fmtPlays(sorted[i].total)} 小于前一条 ${fmtPlays(sorted[i - 1].total)}`,
       }
     }
   }
-  return { next }
+  const trimmed = sorted.length > MAX_SNAPSHOTS ? sorted.slice(sorted.length - MAX_SNAPSHOTS) : sorted
+  return { next: trimmed, dropped: sorted.length - trimmed.length }
 }
 
 const S = {
@@ -1380,7 +1383,7 @@ function loadHistory() {
 
 function saveHistory(list) {
   try {
-    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-300)))
+    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-MAX_HISTORY)))
     return true
   } catch (error) {
     return false
@@ -1913,7 +1916,7 @@ function ProjectDetail(props) {
     }
     onChange({ snapshots: merged.next })
     setQuickTotal('')
-    setPasteMsg('')
+    setPasteMsg(merged.dropped ? `已保留最近 ${MAX_SNAPSHOTS} 条，移除最早的 ${merged.dropped} 条。` : '')
     recompute(true, dailyFromSnapshots(merged.next), total)
   }
 
@@ -1932,7 +1935,8 @@ function ProjectDetail(props) {
     const added = next.length - project.snapshots.length
     onChange({ snapshots: next })
     setPasteText('')
-    setPasteMsg(`已写入 ${rows.length} 条（新增 ${Math.max(0, added)} 条${ignored ? `，跳过 ${ignored} 行` : ''}）。`)
+    const extra = merged.dropped ? `，超出 ${MAX_SNAPSHOTS} 条上限删除最早 ${merged.dropped} 条` : ''
+    setPasteMsg(`已写入 ${rows.length} 条（新增 ${Math.max(0, added)} 条${ignored ? `，跳过 ${ignored} 行` : ''}${extra}）。`)
     const nextLive = analyzeSnapshots(next)
     recompute(true, dailyFromSnapshots(next), nextLive.last ? nextLive.last.total : 0)
   }
