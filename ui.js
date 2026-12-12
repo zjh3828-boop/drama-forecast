@@ -381,7 +381,7 @@ export function DramaSectionIcon(props) {
 }
 
 function ProjectList(props) {
-  const { projects, onOpen, onCreate, onRemove } = props
+  const { projects, onOpen, onCreate, onRemove, version } = props
   const [filter, setFilter] = React.useState('全部')
   const [updateInfo, setUpdateInfo] = React.useState(null)
   const [updating, setUpdating] = React.useState(false)
@@ -421,6 +421,7 @@ function ProjectList(props) {
     { style: S.page },
     h('div', { style: { ...S.row, marginBottom: 4 } },
       h('h1', { style: S.h1 }, '短剧跑量看板'),
+      version ? h('span', { style: { ...S.chip, marginLeft: 2 } }, `v${version}`) : null,
       h('button', { style: { ...S.ghost, marginLeft: 'auto' }, onClick: checkNow, type: 'button' }, '检查更新'),
       h('button', { style: S.primary, onClick: onCreate, type: 'button' }, '＋ 新建项目'),
     ),
@@ -1068,6 +1069,7 @@ export function DramaForecastPanel() {
   const [projects, setProjects] = React.useState(() => loadProjects())
   const [activeId, setActiveId] = React.useState(null)
   const [hostOk, setHostOk] = React.useState(true)
+  const [hostVersion, setHostVersion] = React.useState('')
   const active = projects.find((project) => project.id === activeId) || null
 
   React.useEffect(() => {
@@ -1076,7 +1078,9 @@ export function DramaForecastPanel() {
     fetch('/api/drama-forecast/ping', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (alive) setHostOk(Boolean(data && data.ok))
+        if (!alive) return
+        setHostOk(Boolean(data && data.ok))
+        if (data && data.version) setHostVersion(String(data.version))
       })
       .catch(() => {
         if (alive) setHostOk(false)
@@ -1127,5 +1131,5 @@ export function DramaForecastPanel() {
 
   return h('div', null, banner, active
     ? h(ProjectDetail, { project: active, onChange: (patch) => updateProject(active.id, patch), onBack: () => setActiveId(null) })
-    : h(ProjectList, { projects, onOpen: setActiveId, onCreate: createProject, onRemove: removeProject }))
+    : h(ProjectList, { projects, onOpen: setActiveId, onCreate: createProject, onRemove: removeProject, version: hostVersion }))
 }
