@@ -161,7 +161,7 @@ assert(text(tree).includes('逐日趋势'), '未渲染趋势')
 button(tree, '← 全部项目').props.onClick()
 tree = render()
 assert(text(tree).includes('累计'), '列表未显示汇总')
-assert(text(tree).includes('预计落点'), '列表未显示预计落点')
+assert(text(tree).includes('30 天落点'), '列表未显示 30 天落点')
 
 // 6. 坏历史隔离
 storage.set('drama-forecast/history/v5', JSON.stringify([null, { name: 'x' }, { name: 'ok', snapshot: { result: { p50: 1000 } } }]))
