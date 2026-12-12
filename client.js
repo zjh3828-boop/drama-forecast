@@ -1527,37 +1527,40 @@ function ProjectList(props) {
   const [updateInfo, setUpdateInfo] = React.useState(null)
   const [updating, setUpdating] = React.useState(false)
   const [usage, setUsage] = React.useState(null)
-  const [balanceBase, setBalanceBase] = React.useState(null)
+  const [balanceDelta, setBalanceDelta] = React.useState(null)
 
   React.useEffect(() => {
     if (typeof fetch !== 'function') return undefined
     let alive = true
+    let recorded = false
     const load = () => {
       fetch('/api/drama-forecast/usage', { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
           if (!alive || !data || !data.ok) return
           setUsage(data)
+          if (recorded) return
+          recorded = true
           const wallet = data.balance && Array.isArray(data.balance.wallets) ? data.balance.wallets[0] : null
           if (!wallet) return
           const now = Number(wallet.balance)
-          const today = new Date().toISOString().slice(0, 10)
           let record = null
           try {
             record = JSON.parse(window.localStorage.getItem('drama-forecast/balance/v1') || 'null')
           } catch (error) {
             record = null
           }
-          if (!record || record.day !== today || !Number.isFinite(Number(record.first))) {
-            record = { day: today, first: now }
+          const readings = record && Array.isArray(record.readings) ? record.readings.slice(-49) : []
+          const last = readings[readings.length - 1]
+          if (last && Number.isFinite(Number(last.v))) {
+            setBalanceDelta({ diff: Number(last.v) - now, at: Number(last.t) || null })
           }
-          record.last = now
+          readings.push({ t: Date.now(), v: now })
           try {
-            window.localStorage.setItem('drama-forecast/balance/v1', JSON.stringify(record))
+            window.localStorage.setItem('drama-forecast/balance/v1', JSON.stringify({ readings }))
           } catch (error) {
             /* 忽略写入失败 */
           }
-          setBalanceBase(record)
         })
         .catch(() => {})
     }
@@ -1607,9 +1610,9 @@ function ProjectList(props) {
   if (usage) {
     usageParts.push(wallet ? `余额 ¥${Number(wallet.balance).toFixed(2)}` : '余额 —')
     if (bonus && Number(bonus.balance) > 0) usageParts.push(`赠送 ¥${Number(bonus.balance).toFixed(2)}`)
-    if (balanceBase && usage.balance && wallet) {
-      const spent = Number(balanceBase.first) - Number(wallet.balance)
-      if (spent > 0.005) usageParts.push(`较首次 -¥${spent.toFixed(2)}`)
+    if (balanceDelta && Math.abs(balanceDelta.diff) >= 0.005) {
+      const spent = balanceDelta.diff > 0
+      usageParts.push(`较上次 ${spent ? '-' : '+'}¥${Math.abs(balanceDelta.diff).toFixed(2)}`)
     }
     if (usage.tokens) usageParts.push(`本次 ${fmtCompact((usage.tokens.input || 0) + (usage.tokens.output || 0))} tok`)
   }
