@@ -454,7 +454,7 @@ function ProjectList(props) {
           h('div', { style: S.hint }, '点右上角「＋ 新建项目」，一部剧一个；之后随时填当前总播放量即可。'))
       : shown.map((project) =>
           h('div', { key: project.id, style: { position: 'relative' } },
-            h('button', { style: S.projectRow, onClick: () => onOpen(project.id), type: 'button' },
+            h('button', { style: { ...S.projectRow, paddingRight: 76 }, onClick: () => onOpen(project.id), type: 'button' },
               h('div', { style: { ...S.row, gap: 8 } },
                 h('span', { style: { fontWeight: 600, fontSize: 14.5 } }, project.name),
                 project.category ? h('span', { style: S.chip }, project.category) : null,
@@ -472,9 +472,22 @@ function ProjectList(props) {
                 event.stopPropagation()
                 if (window.confirm(`删除「${project.name}」？数据不可恢复。`)) onRemove(project.id)
               },
-              style: { position: 'absolute', top: 8, right: 8, background: 'transparent', border: 'none', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', fontSize: 14 },
+              style: {
+                position: 'absolute',
+                top: '50%',
+                right: 12,
+                transform: 'translateY(-50%)',
+                background: 'transparent',
+                border: '1px solid var(--dsw-alias-border-l2)',
+                borderRadius: 6,
+                color: 'var(--dsw-alias-label-secondary)',
+                cursor: 'pointer',
+                fontSize: 12,
+                padding: '4px 9px',
+                lineHeight: 1.4,
+              },
               'aria-label': '删除项目',
-            }, '×'),
+            }, '删除'),
           ),
         ),
 
@@ -509,7 +522,7 @@ function ProjectList(props) {
 }
 
 function ProjectDetail(props) {
-  const { project, onChange, onBack, onRemove } = props
+  const { project, onChange, onBack } = props
   const [quickTotal, setQuickTotal] = React.useState('')
   const [recordAt, setRecordAt] = React.useState(() => nowInput())
   const [showPaste, setShowPaste] = React.useState(false)
@@ -1039,16 +1052,6 @@ function ProjectDetail(props) {
         )
       : null,
 
-    h('div', { style: { ...S.row, marginTop: 4, marginBottom: 8 } },
-      h('button', {
-        style: { ...S.ghost, color: 'var(--dsw-alias-state-error-primary)', borderColor: 'var(--dsw-alias-state-error-primary)' },
-        onClick: () => {
-          if (window.confirm(`删除「${project.name}」？数据不可恢复。`)) onRemove(project.id)
-        },
-        type: 'button',
-      }, '删除此项目'),
-    ),
-
     loginStage !== 'idle' || loginMsg
       ? h('div', { style: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
           h('div', { style: { background: 'var(--dsw-alias-bg-layer-1)', borderRadius: 14, padding: '20px 22px', width: 330, textAlign: 'center', color: 'var(--dsw-alias-label-primary)', boxShadow: '0 12px 40px rgba(0,0,0,0.35)' } },
@@ -1140,6 +1143,6 @@ export function DramaForecastPanel() {
       )
 
   return h('div', null, banner, active
-    ? h(ProjectDetail, { project: active, onChange: (patch) => updateProject(active.id, patch), onBack: () => setActiveId(null), onRemove: removeProject })
+    ? h(ProjectDetail, { project: active, onChange: (patch) => updateProject(active.id, patch), onBack: () => setActiveId(null) })
     : h(ProjectList, { projects, onOpen: setActiveId, onCreate: createProject, onRemove: removeProject, version: hostVersion }))
 }
