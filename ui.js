@@ -478,8 +478,11 @@ function ProjectList(props) {
     usageParts.push(wallet ? `余额 ¥${Number(wallet.balance).toFixed(2)}` : '余额 —')
     if (bonus && Number(bonus.balance) > 0) usageParts.push(`赠送 ¥${Number(bonus.balance).toFixed(2)}`)
     if (balanceDelta && Math.abs(balanceDelta.diff) >= 0.005) {
-      const spent = balanceDelta.diff > 0
-      usageParts.push(`较上次 ${spent ? '-' : '+'}¥${Math.abs(balanceDelta.diff).toFixed(2)}`)
+      usageParts.push(
+        balanceDelta.diff > 0
+          ? `本次消耗 ¥${balanceDelta.diff.toFixed(2)}`
+          : `本次充值 ¥${Math.abs(balanceDelta.diff).toFixed(2)}`,
+      )
     }
     if (usage.tokens) usageParts.push(`本次 ${fmtCompact((usage.tokens.input || 0) + (usage.tokens.output || 0))} tok`)
   }
