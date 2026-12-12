@@ -195,7 +195,7 @@ assert(Boolean(bad.error), '倒序/倒退的数据没有被拦截')
 const many = []
 for (let i = 0; i < 1000; i += 1) many.push({ t: new Date(2026, 0, 1, 0, i).toISOString(), total: i + 1 })
 const capped = t.mergeSnapshots([], many)
-assert(capped.next.length === 999, '每个项目 999 条上限未生效')
-assert(capped.dropped === 1, '超出上限时没有记录删除条数')
+assert(capped.next.length === 1000, '记录不应该有上限')
+assert(capped.dropped === 0, '不应该删除任何记录')
 
 console.log('all smoke checks passed')
