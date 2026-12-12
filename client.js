@@ -1514,7 +1514,7 @@ function DramaSectionIcon(props) {
 }
 
 function ProjectList(props) {
-  const { projects, onOpen, onCreate, onRemove, version } = props
+  const { projects, onOpen, onCreate, onRemove, onPin, version } = props
   const [filter, setFilter] = React.useState('全部')
   const [updateInfo, setUpdateInfo] = React.useState(null)
   const [updating, setUpdating] = React.useState(false)
@@ -1543,7 +1543,8 @@ function ProjectList(props) {
   }
 
   const categories = ['全部'].concat(Array.from(new Set(projects.map((p) => p.category || '未分类'))))
-  const shown = filter === '全部' ? projects : projects.filter((p) => (p.category || '未分类') === filter)
+  const filtered = filter === '全部' ? projects : projects.filter((p) => (p.category || '未分类') === filter)
+  const shown = filtered.slice().sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)))
   const summaries = React.useMemo(() => {
     const map = {}
     for (const project of projects) map[project.id] = estimateFromSnapshots(project.snapshots)
@@ -1588,9 +1589,10 @@ function ProjectList(props) {
           h('div', { style: S.hint }, '点右上角「＋ 新建项目」，一部剧一个；之后随时填当前总播放量即可。'))
       : shown.map((project) =>
           h('div', { key: project.id, style: { position: 'relative' } },
-            h('button', { style: { ...S.projectRow, paddingRight: 76 }, onClick: () => onOpen(project.id), type: 'button' },
+            h('button', { style: { ...S.projectRow, paddingRight: 150 }, onClick: () => onOpen(project.id), type: 'button' },
               h('div', { style: { ...S.row, gap: 8 } },
                 h('span', { style: { fontWeight: 600, fontSize: 14.5 } }, project.name),
+                project.pinned ? h('span', { style: { ...S.chip, color: 'var(--dsw-alias-brand-primary)', borderColor: 'var(--dsw-alias-brand-primary)' } }, '置顶') : null,
                 project.category ? h('span', { style: S.chip }, project.category) : null,
                 h('span', { style: { marginLeft: 'auto', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
                   summaries[project.id] && summaries[project.id].days ? `${summaries[project.id].days} 天 · ${phaseLabel(summaries[project.id].phase)}` : '还没数据'),
@@ -1600,28 +1602,45 @@ function ProjectList(props) {
                   ? `累计 ${fmtPlays(summaries[project.id].total)} · 昨日 ${fmtPlays(summaries[project.id].last)} · 环比 ${summaries[project.id].ratio === null ? '—' : fmtPct(summaries[project.id].ratio)} · 30 天落点 ~${fmtPlays(summaries[project.id].final)}`
                   : '点开记录第一次数据'),
             ),
-            h('button', {
-              type: 'button',
-              onClick: (event) => {
-                event.stopPropagation()
-                if (window.confirm(`删除「${project.name}」？数据不可恢复。`)) onRemove(project.id)
-              },
-              style: {
-                position: 'absolute',
-                top: '50%',
-                right: 12,
-                transform: 'translateY(-50%)',
-                background: 'transparent',
-                border: '1px solid var(--dsw-alias-border-l2)',
-                borderRadius: 6,
-                color: 'var(--dsw-alias-label-secondary)',
-                cursor: 'pointer',
-                fontSize: 12,
-                padding: '4px 9px',
-                lineHeight: 1.4,
-              },
-              'aria-label': '删除项目',
-            }, '删除'),
+            h('div', { style: { position: 'absolute', top: '50%', right: 10, transform: 'translateY(-50%)', display: 'flex', gap: 6 } },
+              h('button', {
+                type: 'button',
+                onClick: (event) => {
+                  event.stopPropagation()
+                  onPin(project.id)
+                },
+                style: {
+                  background: project.pinned ? 'var(--dsw-alias-brand-primary)' : 'transparent',
+                  border: `1px solid ${project.pinned ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'}`,
+                  borderRadius: 6,
+                  color: project.pinned ? 'var(--dsw-alias-label-primary-inverted, #fff)' : 'var(--dsw-alias-label-secondary)',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  padding: '4px 9px',
+                  lineHeight: 1.4,
+                  whiteSpace: 'nowrap',
+                },
+                'aria-label': project.pinned ? '取消置顶' : '置顶项目',
+              }, project.pinned ? '取消置顶' : '置顶'),
+              h('button', {
+                type: 'button',
+                onClick: (event) => {
+                  event.stopPropagation()
+                  if (window.confirm(`删除「${project.name}」？数据不可恢复。`)) onRemove(project.id)
+                },
+                style: {
+                  background: 'transparent',
+                  border: '1px solid var(--dsw-alias-border-l2)',
+                  borderRadius: 6,
+                  color: 'var(--dsw-alias-label-secondary)',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  padding: '4px 9px',
+                  lineHeight: 1.4,
+                },
+                'aria-label': '删除项目',
+              }, '删除'),
+            ),
           ),
         ),
 
@@ -2254,6 +2273,7 @@ function DramaForecastPanel() {
       genre: 'zhanshen',
       episodes: 70,
       snapshots: [],
+      pinned: false,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     }
@@ -2261,6 +2281,14 @@ function DramaForecastPanel() {
     setProjects(next)
     saveProjects(next)
     setActiveId(project.id)
+  }
+
+  function togglePin(id) {
+    setProjects((prev) => {
+      const next = prev.map((project) => (project.id === id ? { ...project, pinned: !project.pinned, updatedAt: Date.now() } : project))
+      saveProjects(next)
+      return next
+    })
   }
 
   function removeProject(id) {
@@ -2278,7 +2306,7 @@ function DramaForecastPanel() {
 
   return h('div', null, banner, active
     ? h(ProjectDetail, { project: active, onChange: (patch) => updateProject(active.id, patch), onBack: () => setActiveId(null) })
-    : h(ProjectList, { projects, onOpen: setActiveId, onCreate: createProject, onRemove: removeProject, version: hostVersion }))
+    : h(ProjectList, { projects, onOpen: setActiveId, onCreate: createProject, onRemove: removeProject, onPin: togglePin, version: hostVersion }))
 }
 
 
