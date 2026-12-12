@@ -1,0 +1,3 @@
+- insert:
+    - id: drama-forecast
+      name: '@local/drama-forecast'

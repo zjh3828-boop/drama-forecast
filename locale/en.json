@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Drama tracking board",
+    "description": "A multi-drama tracking board: one project per drama. Enter the current cumulative play count at any time and it computes the gap since the previous entry, the elapsed minutes, plays per minute, and whether the run is accelerating, steady or slowing. Multiple entries in one day are fine; the daily summary uses the last entry of that day. After three comparable days it projects the final total and the probability of reaching 20M, 50M and 100M plays, compared with the previous record. Projects can be filtered by category; data stays in this browser and legacy daily data is migrated. Open Settings > Drama tracking board, or call the drama_forecast tool from chat. Platform data is not fetched automatically: you supply the numbers."
+  }
+}

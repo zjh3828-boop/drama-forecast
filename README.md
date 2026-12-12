@@ -1,0 +1,65 @@
+# 短剧跑量看板
+
+一个多项目看板：一部剧一个项目，随时填当前总播放量，自动算趋势、预计落点和三档概率。抓取由插件自己管理的浏览器完成，不需要手动开 Chrome。
+
+## 结构
+
+| 文件 | 作用 |
+|---|---|
+| `index.js` | 插件入口：注册 `drama_forecast` 工具和三条本地路由 |
+| `browser.mjs` | 浏览器管理：启动 Chrome/Edge、登录、抓取 |
+| `model.mjs` | 计算内核：趋势、衰减、蒙特卡洛、当日收盘预测、按日聚合 |
+| `ui.js` | 面板界面源码 |
+| `client.js` | 面板界面构建产物（浏览器实际加载这个） |
+| `build-client.mjs` | 把 model + ui 内联成 client.js |
+| `smoke.mjs` | 用桩 React 跑的交互冒烟测试 |
+
+## 抓取链路
+
+1. 面板点「从抖音抓取并记录」→ `GET /api/drama-forecast/collect`
+2. `browser.mjs` 复用或启动一个**插件专属**浏览器（Chrome 优先，失败切 Edge）
+3. 检查登录 Cookie；没登录返回 `{ login: false }`
+4. 面板调 `GET /api/drama-forecast/login`：浏览器窗口移到屏幕内、打开抖音登录框
+5. 面板每 1.5 秒轮询 `GET /api/drama-forecast/login/status`：`waiting` / `scanned` / `success`
+6. 登录成功后窗口移出屏幕，自动重试抓取
+
+浏览器配置目录：`%USERPROFILE%\.dsh\drama-forecast-browser\<chrome|edge>\`，登录态持久化。`last-browser.json` 记录上次用的浏览器，避免来回切换。
+
+## 数据模型
+
+- 项目：`{ id, name, category, platform, genre, episodes, snapshots }`
+- `snapshots: [{ t, total }]`，累计总播放的时间序列
+- 按日汇总：每天取最后一条，**00:30 以内算前一天**
+- 预测：可比天数 ≥ 3 时，按发布后第 30 天为视窗做蒙特卡洛外推
+
+## 版本与兼容
+
+| 插件版本 | 对应 DSH | 日期 | 主要变化 |
+| --- | --- | --- | --- |
+| 0.2.0 | 0.2.2-rc.5 | 2026-12-12 | 浏览器托管、扫码登录、00:30 日切、双曲线趋势、当日收盘预测、Host 自检 |
+| 0.1.0 | 0.2.2-rc.5 | 2026-12-11 | 首个可用版本 |
+
+插件与 DSH 的 Host API 绑定；DSH 跨大版本升级后先在设置里确认插件是否仍为 active。
+
+## 发版
+
+1. 改代码
+2. `package.json` 的 `version` 加一版
+3. 跑 `release.mjs` 生成 `version.json`（含每个文件的 sha256 和对应 DSH 版本）
+4. 提交并推送到 GitHub
+5. 老用户点面板里的「检查更新」即可拉取
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE='1'
+& "<DSH 安装目录>\DeepSeek Harness.exe" release.mjs --dsh 0.2.2-rc.5 --notes "本次更新说明"
+```
+
+## 开发
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE='1'
+& "<DSH 安装目录>\DeepSeek Harness.exe" build-client.mjs
+& "<DSH 安装目录>\DeepSeek Harness.exe" smoke.mjs
+```
+
+改动 `index.js`、`browser.mjs` 或 `model.mjs` 后，需要在 DSH 里把插件关一次再开一次，Host 才会加载新代码；只改 `ui.js`/`client.js` 则刷新页面即可。

@@ -1,0 +1,36 @@
+{
+  "name": "@local/drama-forecast",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "短剧跑量看板：多项目、每日一个数、自动趋势与落点外推。",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "browser.mjs",
+    "client.js",
+    "model.mjs",
+    "ui.js",
+    "build-client.mjs",
+    "smoke.mjs",
+    "release.mjs",
+    "version.json",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-settings"]
+    }
+  }
+}

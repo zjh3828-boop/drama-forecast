@@ -1,0 +1,174 @@
+// 交互冒烟测试：项目列表 → 新建 → 记录两次 → 看差额/速度 → 补多天 → 出预测
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+
+const source = readFileSync(new URL('./client.js', import.meta.url), 'utf8')
+
+let factory
+const storage = new Map()
+const sandbox = {
+  console,
+  navigator: {},
+  window: {
+    __ModuleLoader__: { load: (spec) => { factory = spec.factory } },
+    localStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+    },
+    setTimeout: (fn) => { fn(); return 0 },
+    clearTimeout: () => {},
+    confirm: () => true,
+  },
+}
+vm.createContext(sandbox)
+vm.runInContext(source, sandbox)
+
+const scopes = new Map()
+let scope = { slots: [], cursor: 0 }
+
+function withScope(component, fn) {
+  const key = component.name || 'anonymous'
+  let slots = scopes.get(key)
+  if (!slots) {
+    slots = []
+    scopes.set(key, slots)
+  }
+  const previous = scope
+  scope = { slots, cursor: 0 }
+  try {
+    return fn()
+  } finally {
+    scope = previous
+  }
+}
+
+const React = {
+  createElement(type, props, ...children) {
+    return { type, props: props || {}, children: children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false) }
+  },
+  useState(init) {
+    const index = scope.cursor++
+    const slots = scope.slots
+    if (!(index in slots)) slots[index] = typeof init === 'function' ? init() : init
+    return [slots[index], (next) => { slots[index] = typeof next === 'function' ? next(slots[index]) : next }]
+  },
+  useMemo(fn) { return fn() },
+  useRef(init) {
+    const index = scope.cursor++
+    if (!(index in scope.slots)) scope.slots[index] = { current: init }
+    return scope.slots[index]
+  },
+  useEffect(fn) { fn() },
+}
+const requireStub = (name) => {
+  if (name === 'react') return React
+  throw new Error(`unexpected require: ${name}`)
+}
+
+const mod = factory(requireStub)
+let section
+mod.apply({
+  slots: {
+    inject(_key, cb) {
+      const reg = cb()
+      if (reg.options && reg.options.name === 'settings.section') section = reg.Component
+    },
+    register(options, Component) { return { options, Component } },
+  },
+})
+
+function expand(node) {
+  if (!node || typeof node !== 'object') return node
+  if (Array.isArray(node)) return node.map(expand)
+  if (typeof node.type === 'function') {
+    const Component = node.type
+    const props = node.children.length ? { ...node.props, children: node.children } : node.props
+    return expand(withScope(Component, () => Component(props)))
+  }
+  return { ...node, children: (node.children || []).map(expand) }
+}
+
+function render() {
+  return expand(withScope(section, () => section({ close() {} })))
+}
+
+function walk(node, visit) {
+  if (!node || typeof node !== 'object') return
+  visit(node)
+  for (const child of node.children || []) walk(child, visit)
+}
+
+function find(tree, predicate) {
+  let found = null
+  walk(tree, (node) => { if (!found && predicate(node)) found = node })
+  return found
+}
+
+function button(tree, label) {
+  return find(tree, (n) => n.type === 'button' && String(n.children.join('')) === label)
+}
+
+function placeholder(tree, text) {
+  return find(tree, (n) => n.type === 'input' && n.props.placeholder === text)
+}
+
+function text(tree) { return JSON.stringify(tree) }
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+// 1. 空列表 → 新建
+let tree = render()
+assert(text(tree).includes('还没有项目'), '空状态未渲染')
+button(tree, '＋ 新建项目').props.onClick()
+tree = render()
+assert(text(tree).includes('当前数据'), '未进入详情页')
+
+// 2. 第一次记录（指定时间）
+find(tree, (n) => n.type === 'input' && n.props.type === 'datetime-local').props.onChange({ target: { value: '2026-12-11T09:00' } })
+tree = render()
+placeholder(tree, '例如 1929').props.onChange({ target: { value: '120' } })
+tree = render()
+button(tree, '记录').props.onClick()
+tree = render()
+assert(text(tree).includes('最新'), '只有一条记录时未显示实时卡')
+
+// 3. 第二次记录（不同分钟）→ 差额 + 每分钟
+find(tree, (n) => n.type === 'input' && n.props.type === 'datetime-local').props.onChange({ target: { value: '2026-12-11T09:05' } })
+tree = render()
+placeholder(tree, '例如 1929').props.onChange({ target: { value: '160' } })
+tree = render()
+button(tree, '记录').props.onClick()
+tree = render()
+assert(text(tree).includes('较上次'), '未显示与上次的差额')
+assert(text(tree).includes('万 / 分钟'), '未显示每分钟速度')
+assert(text(tree).includes('2 次记录'), '记录数不对')
+
+// 4. 补多天 → 满 3 天可比后出预测
+button(tree, '批量粘贴多天').props.onClick()
+tree = render()
+const paste = find(tree, (n) => n.type === 'textarea')
+assert(paste, '粘贴框未出现')
+paste.props.onChange({ target: { value: '2026-12-12 160\n2026-12-13 190\n2026-12-14 230\n2026-12-15 270' } })
+tree = render()
+button(tree, '解析并追加').props.onClick()
+tree = render()
+assert(text(tree).includes('达到 2000 万'), '补足天数后未出概率')
+assert(text(tree).includes('逐日趋势'), '未渲染趋势')
+
+// 5. 返回列表看汇总
+button(tree, '← 全部项目').props.onClick()
+tree = render()
+assert(text(tree).includes('累计'), '列表未显示汇总')
+assert(text(tree).includes('预计落点'), '列表未显示预计落点')
+
+// 6. 坏历史隔离
+storage.set('drama-forecast/history/v5', JSON.stringify([null, { name: 'x' }, { name: 'ok', snapshot: { result: { p50: 1000 } } }]))
+scopes.clear()
+tree = render()
+find(tree, (n) => n.type === 'button' && JSON.stringify(n).includes('新项目 1')).props.onClick()
+tree = render()
+assert(text(tree).includes('损坏记录'), '坏历史未提示')
+
+console.log('all smoke checks passed')
