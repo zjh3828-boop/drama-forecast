@@ -26,6 +26,7 @@ const FILES = [
   'package.json',
   'cordis.patch.yml',
   'icon.svg',
+  'LICENSE',
   'locale/en.json',
   'locale/zh.json',
   'README.md',
