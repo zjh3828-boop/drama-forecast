@@ -1789,6 +1789,16 @@ function ProjectList(props) {
           ),
         ),
 
+    h('div', { style: { marginTop: 18, padding: '10px 2px 0', borderTop: '1px solid var(--dsw-alias-border-l1)', fontSize: 11.5, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.75 } },
+      h('div', null, '本插件仅作技术辅助：播放量可能滞后，趋势与概率为估算，不构成投放或投资建议；自动抓取需遵守平台协议与当地法律，账号风险由使用者承担。'),
+      h('a', {
+        href: 'https://github.com/zjh3828-boop/drama-forecast/blob/main/DISCLAIMER.md',
+        target: '_blank',
+        rel: 'noreferrer',
+        style: { color: 'var(--dsw-alias-brand-primary)', textDecoration: 'none' },
+      }, '查看完整免责声明 →'),
+    ),
+
     updateInfo
       ? h('div', { style: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 } },
           h('div', { style: { background: 'var(--dsw-alias-bg-layer-1)', borderRadius: 14, padding: '20px 22px', width: 360, color: 'var(--dsw-alias-label-primary)', boxShadow: '0 12px 40px rgba(0,0,0,0.35)' } },

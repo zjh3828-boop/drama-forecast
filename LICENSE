@@ -19,3 +19,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+补充风险说明
+
+1. 数据准确性：播放量以页面显示为准，可能滞后或与平台后台口径不同；插件内的趋势、概率、落点均为估算，使用者应自行核对。
+2. 平台与账号风险：自动化访问第三方平台可能触发风控，使用者应控制采集频率、仅处理本人账号数据，并自行承担账号风险。
+3. 模型性质：本插件的推演是启发式 + 蒙特卡洛的结构化估算，不是真实数据训练模型，不构成投放、投资或商业决策建议。
+4. 第三方服务：本软件依赖 Chrome / Edge、抖音、GitHub、DeepSeek 账号额度等第三方服务，其变更或不可用与作者无关。
+5. 本说明作为 MIT License 的补充，不替代、不修改 MIT License 本身的条款。
+
+完整声明见 DISCLAIMER.md。

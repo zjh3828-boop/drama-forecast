@@ -1,25 +1,26 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "dsh": "0.2.2-rc.5",
   "releasedAt": "2026-12-12",
-  "notes": "新增导出：Word 报告 + 播放量 TXT，可选导出目录",
+  "notes": "新增免责声明（面板页脚、DISCLAIMER.md、LICENSE 补充条款）",
   "files": {
     "index.js": "fca0f485fadb73f395a243eea763916d2476037440b36d39f2670fac407d7b46",
     "browser.mjs": "4d4b3e6bba1498623adc2ca55afe2c98f3ec18efe221bbfc73bba9593177a647",
     "usage.mjs": "6adeda147eb8f9fb023a3047b3105c6e24eb38c431898554f85e79e965179fc3",
     "export.mjs": "78a0748f6d4024c7cba9330a9d06770595724986895da1e16089e97133ac9af6",
     "model.mjs": "7b4da31e7f6732843d6ac71536d8f037f43d2c125fd03bde8422894f7f9be9e2",
-    "ui.js": "fc9199caabe0f6a9bb9b9ed8da14d58737a1f4f040c8a487247a9cbf0212193d",
-    "client.js": "1fcae38e86d41d38d697aa85481a970f5132f36db8f612ea59616edac9915173",
+    "ui.js": "a55dffdbc08b0776f05c0535baa70be48b68d320b103efbae7a5d55cd1b94fc3",
+    "client.js": "1bdc75e65a92da8b9a65ea5b986446dcede94db1c4374a8a4ac074cf41c98e2a",
     "build-client.mjs": "e5a0790ee5078b7938aa9bced2f9826a69a7055e3679136bffd07efca1b26380",
     "smoke.mjs": "3265606c6298aa8146a77e03bddb424782dc752b905f678bdb8ceb427d0f6f30",
-    "release.mjs": "041ab023aed8c9fcdd9e69fb80316ba854bdd7b5d00e0f67202f99a57557abcc",
-    "package.json": "31f1d6be0ecacc30334934b34a07cf9bbe0d8220d693df00e34c60153b6eacf9",
+    "release.mjs": "0797d0659b585648c277a292a026a2b2c1452d41f19974a7bed8a5dcf46f448c",
+    "package.json": "4568f3a3d151706d45cb64e15f4f7606ee1128579f271ef47360ec099f3c100d",
     "cordis.patch.yml": "90b921f1229c23b319bbb1049e632f517f976e28612e967b06b0766f2097ff57",
     "icon.svg": "b7cd82717aa1d1d29c9a87b32d2386483a46c2df53edfd5272201c2a6b85375c",
-    "LICENSE": "48417a03bd836a9ef7f9539ae157c613b6a7abf49c4facad1b4ff4eb74462684",
+    "LICENSE": "be0afcf2e6ff52b41c860285c8de6f8da291d60d0696e9489d4580ae62c10362",
+    "DISCLAIMER.md": "f6051c8c01135acc9284a46bc821c971c293da319ce0215becc4bffec2b9ef73",
     "locale/en.json": "75ef9ca97f8d512b67c78908e6f0edab77d24e76daef26852120d7d46a07af6a",
     "locale/zh.json": "ac7cb6f0f02e5612ed6799910e95b5bdcbea82a00ed1c89770854875ae0d96d0",
-    "README.md": "d788b040f72fd3dc36f0642002e2914c80150fa4f2564a09c4052fff9b4efe3b"
+    "README.md": "372d31cfddcac61dbb174d5fcdb51a4b554ef602859264b817066b129b20b5d4"
   }
 }
