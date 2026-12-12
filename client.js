@@ -397,9 +397,9 @@ function analyzeSnapshots(snapshots) {
     else status = 'steady'
   }
 
-  const todayKey = localDayKey(rows[rows.length - 1].t)
-  const todayRows = rows.filter((row) => localDayKey(row.t) === todayKey)
-  const beforeToday = rows.filter((row) => localDayKey(row.t) < todayKey)
+  const todayKey = dataDayKey(rows[rows.length - 1].t)
+  const todayRows = rows.filter((row) => dataDayKey(row.t) === todayKey)
+  const beforeToday = rows.filter((row) => dataDayKey(row.t) < todayKey)
   const baseline = beforeToday.length ? beforeToday[beforeToday.length - 1].total : todayRows.length ? todayRows[0].total : 0
   const todayTotal = todayRows.length ? todayRows[todayRows.length - 1].total : 0
   const today = todayTotal - baseline
