@@ -10,6 +10,7 @@ import {
   projectTodayClose,
   runTimeseries,
   fuseDailyClose,
+  inferMissingCloses,
   runForecast,
   compareRuns,
   renderMarkdown,
@@ -200,6 +201,38 @@ check('空数据/单条数据', () => {
   assert(runTimeseries([snapshots[0]]) === null, '单条数据时序应为 null')
   assert(fuseDailyClose([]) === null, '空数据融合应为 null')
   return 'ok'
+})
+
+
+check('缺收盘自愈 inferMissingCloses', () => {
+  const rows = []
+  const now = new Date()
+  const day1 = new Date(now)
+  day1.setDate(day1.getDate() - 2)
+  day1.setHours(8, 0, 0, 0)
+  let total = 1000000
+  for (let i = 0; i < 8; i += 1) {
+    total += 200000
+    rows.push({ t: new Date(day1.getTime() + i * 2 * 3600000).toISOString(), total })
+  }
+  const day2 = new Date(now)
+  day2.setDate(day2.getDate() - 1)
+  day2.setHours(9, 0, 0, 0)
+  for (let i = 0; i < 4; i += 1) {
+    total += 150000
+    rows.push({ t: new Date(day2.getTime() + i * 3 * 3600000).toISOString(), total })
+  }
+  const fill = inferMissingCloses(rows)
+  assert(fill.inferred.length === 1, `应补 1 天，实际 ${fill.inferred.length}`)
+  const inferred = fill.inferred[0]
+  assert(inferred.inferred === true && inferred.total > 0, '补全记录标记或数值异常')
+  assert(new Date(inferred.t).getHours() === 23, '补全时间不在 23 点档')
+  const before = dailyFromSnapshots(rows).length
+  const after = dailyFromSnapshots(fill.merged).length
+  assert(after >= before, '补全后逐日条数不应减少')
+  const hasLate = rows.some((row) => new Date(row.t).getHours() === 23)
+  assert(!hasLate, '测试数据本身不应有 23 点记录')
+  return `补 1 天 · 收盘 ${fmtPlays(inferred.total)}`
 })
 
 const failed = results.filter((row) => !row.ok)

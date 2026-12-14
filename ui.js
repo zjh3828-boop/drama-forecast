@@ -170,7 +170,7 @@ function isValidSnapshots(rows) {
   return Array.isArray(rows)
     ? rows
         .filter((row) => row && Number.isFinite(new Date(row.t).getTime()) && Number.isFinite(Number(row.total)) && Number(row.total) >= 0)
-        .map((row) => ({ t: new Date(row.t).toISOString(), total: Number(row.total) }))
+        .map((row) => ({ t: new Date(row.t).toISOString(), total: Number(row.total), inferred: Boolean(row.inferred) }))
     : []
 }
 
@@ -818,9 +818,10 @@ function ProjectDetail(props) {
       setPasteMsg(merged.error)
       return
     }
-    onChange({ snapshots: merged.next })
+    const filled = inferMissingCloses(merged.next)
+    onChange({ snapshots: filled.merged })
     setQuickTotal('')
-    setPasteMsg('')
+    setPasteMsg(filled.inferred.length ? `已推算补全 ${filled.inferred.length} 天的收盘` : '')
     recompute(true, dailyFromSnapshots(merged.next), total)
   }
 
@@ -835,7 +836,8 @@ function ProjectDetail(props) {
       setPasteMsg(merged.error)
       return
     }
-    const next = merged.next
+    const filled = inferMissingCloses(merged.next)
+    const next = filled.merged
     const added = next.length - project.snapshots.length
     onChange({ snapshots: next })
     setPasteText('')
@@ -938,10 +940,11 @@ function ProjectDetail(props) {
         setPasteMsg(`采到 ${hit.raw || fmtPlays(hit.plays)}，比上次小，先不记录（可能是平台缓存）。`)
         return
       }
-      onChange({ snapshots: merged.next })
+      const filled = inferMissingCloses(merged.next)
+      onChange({ snapshots: filled.merged })
       const delta = previousTotal === null ? null : Number(hit.plays) - previousTotal
       setPasteMsg(
-        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}`,
+        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}${filled.inferred.length ? `；推算补全 ${filled.inferred.length} 天收盘` : ''}`,
       )
       recompute(true, dailyFromSnapshots(merged.next), Number(hit.plays))
     } catch (err) {
@@ -1116,7 +1119,10 @@ function ProjectDetail(props) {
                 const delta = prev ? row.total - prev.total : null
                 const rate = prev && minutes > 0 ? delta / minutes / 1e4 : null
                 return h('div', { key: `${row.t}-${absoluteIndex}`, style: { display: 'flex', gap: 8, alignItems: 'center', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-                  h('span', { style: { ...S.td, flex: 1, textAlign: 'left', color: 'var(--dsw-alias-label-secondary)' } }, fmtFullDateTime(row.t)),
+                  h('span', { style: { ...S.td, flex: 1, textAlign: 'left', color: 'var(--dsw-alias-label-secondary)' } },
+                    fmtFullDateTime(row.t),
+                    row.inferred ? h('span', { style: { ...S.chip, marginLeft: 6, fontSize: 10.5 } }, '推算') : null,
+                  ),
                   h('span', { style: { ...S.td, width: 74 } }, fmtPlays(row.total)),
                   h('span', { style: { ...S.td, width: 62, color: delta === null ? 'var(--dsw-alias-label-secondary)' : delta >= 0 ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)' } }, delta === null ? '—' : `+${fmtPlays(delta)}`),
                   h('span', { style: { ...S.td, width: 84, color: 'var(--dsw-alias-label-secondary)' } }, rate === null ? '—' : rate.toFixed(2)),

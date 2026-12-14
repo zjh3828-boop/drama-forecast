@@ -1389,3 +1389,69 @@ export function fuseDailyClose(snapshots, options = {}) {
     fusion: { tolerance, deviation, band: Number(band.toFixed(2)), mode: 'fused' },
   }
 }
+
+/**
+ * 缺收盘自愈：已完成的某天最后一条记录早于 23:30 时，用历史同时刻尾段增量推算该日收盘。
+ * 返回 { inferred: [{t,total,inferred:true,basis}], merged }，merged 已按时间排序。
+ */
+export function inferMissingCloses(snapshots, options = {}) {
+  const cfg = { ...TIMESERIES_DEFAULTS, ...(options || {}) }
+  const raw = Array.isArray(snapshots) ? snapshots : []
+  const rows = raw
+    .map((item) => ({ t: new Date(item && item.t).getTime(), total: num(item && item.total, NaN), inferred: Boolean(item && item.inferred) }))
+    .filter((item) => Number.isFinite(item.t) && Number.isFinite(item.total))
+    .sort((a, b) => a.t - b.t)
+  if (rows.length < 2) return { inferred: [], merged: raw }
+
+  const byDay = new Map()
+  for (const row of rows) {
+    const day = dataDayKey(row.t)
+    if (!byDay.has(day)) byDay.set(day, [])
+    byDay.get(day).push(row)
+  }
+  const days = Array.from(byDay.keys()).sort()
+  const closeTod = 23 * 60 + 30
+
+  const knownClose = new Map()
+  for (const day of days) {
+    const list = byDay.get(day)
+    const last = list[list.length - 1]
+    if (tsTodOf(last.t) >= closeTod) knownClose.set(day, last.total)
+  }
+
+  const tailPool = []
+  for (const [day, close] of knownClose) {
+    for (const row of byDay.get(day) || []) {
+      tailPool.push({ day, tod: tsTodOf(row.t), tail: close - row.total })
+    }
+  }
+
+  const inferred = []
+  for (let index = 0; index < days.length - 1; index += 1) {
+    const day = days[index]
+    if (knownClose.has(day)) continue
+    const list = byDay.get(day)
+    const last = list[list.length - 1]
+    const tod = tsTodOf(last.t)
+    if (tod >= closeTod) continue
+
+    const near = tailPool.filter((item) => item.day !== day && Math.abs(item.tod - tod) <= cfg.tailWindowMinutes)
+    let tail = near.length ? tsMean(near.map((item) => item.tail)) : null
+    let basis = 'history'
+    if (tail === null || tail <= 0) {
+      const prev = list.length > 1 ? list[list.length - 2] : null
+      const minutes = prev ? (last.t - prev.t) / 60000 : 0
+      const rate = prev && minutes > 0 ? (last.total - prev.total) / minutes : 0
+      tail = Math.max(0, rate) * (1440 - tod) * 0.85
+      basis = 'fallback'
+    }
+    if (!(tail > 0)) continue
+    const when = new Date(`${day}T23:59:00`)
+    if (Number.isNaN(when.getTime())) continue
+    inferred.push({ t: when.toISOString(), total: last.total + tail, inferred: true, basis })
+  }
+
+  if (!inferred.length) return { inferred: [], merged: raw }
+  const merged = raw.concat(inferred).sort((a, b) => new Date(a.t) - new Date(b.t))
+  return { inferred, merged }
+}

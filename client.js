@@ -1407,6 +1407,72 @@ function fuseDailyClose(snapshots, options = {}) {
   }
 }
 
+/**
+ * 缺收盘自愈：已完成的某天最后一条记录早于 23:30 时，用历史同时刻尾段增量推算该日收盘。
+ * 返回 { inferred: [{t,total,inferred:true,basis}], merged }，merged 已按时间排序。
+ */
+function inferMissingCloses(snapshots, options = {}) {
+  const cfg = { ...TIMESERIES_DEFAULTS, ...(options || {}) }
+  const raw = Array.isArray(snapshots) ? snapshots : []
+  const rows = raw
+    .map((item) => ({ t: new Date(item && item.t).getTime(), total: num(item && item.total, NaN), inferred: Boolean(item && item.inferred) }))
+    .filter((item) => Number.isFinite(item.t) && Number.isFinite(item.total))
+    .sort((a, b) => a.t - b.t)
+  if (rows.length < 2) return { inferred: [], merged: raw }
+
+  const byDay = new Map()
+  for (const row of rows) {
+    const day = dataDayKey(row.t)
+    if (!byDay.has(day)) byDay.set(day, [])
+    byDay.get(day).push(row)
+  }
+  const days = Array.from(byDay.keys()).sort()
+  const closeTod = 23 * 60 + 30
+
+  const knownClose = new Map()
+  for (const day of days) {
+    const list = byDay.get(day)
+    const last = list[list.length - 1]
+    if (tsTodOf(last.t) >= closeTod) knownClose.set(day, last.total)
+  }
+
+  const tailPool = []
+  for (const [day, close] of knownClose) {
+    for (const row of byDay.get(day) || []) {
+      tailPool.push({ day, tod: tsTodOf(row.t), tail: close - row.total })
+    }
+  }
+
+  const inferred = []
+  for (let index = 0; index < days.length - 1; index += 1) {
+    const day = days[index]
+    if (knownClose.has(day)) continue
+    const list = byDay.get(day)
+    const last = list[list.length - 1]
+    const tod = tsTodOf(last.t)
+    if (tod >= closeTod) continue
+
+    const near = tailPool.filter((item) => item.day !== day && Math.abs(item.tod - tod) <= cfg.tailWindowMinutes)
+    let tail = near.length ? tsMean(near.map((item) => item.tail)) : null
+    let basis = 'history'
+    if (tail === null || tail <= 0) {
+      const prev = list.length > 1 ? list[list.length - 2] : null
+      const minutes = prev ? (last.t - prev.t) / 60000 : 0
+      const rate = prev && minutes > 0 ? (last.total - prev.total) / minutes : 0
+      tail = Math.max(0, rate) * (1440 - tod) * 0.85
+      basis = 'fallback'
+    }
+    if (!(tail > 0)) continue
+    const when = new Date(`${day}T23:59:00`)
+    if (Number.isNaN(when.getTime())) continue
+    inferred.push({ t: when.toISOString(), total: last.total + tail, inferred: true, basis })
+  }
+
+  if (!inferred.length) return { inferred: [], merged: raw }
+  const merged = raw.concat(inferred).sort((a, b) => new Date(a.t) - new Date(b.t))
+  return { inferred, merged }
+}
+
 
 // 面板 UI：项目列表 + 单剧实时详情（由 build-client.mjs 与 model.mjs 一起内联进 client.js）
 // 作用域内已有：h、React、runForecast、estimateFromSeries、analyzeSnapshots、dailyFromSnapshots、
@@ -1580,7 +1646,7 @@ function isValidSnapshots(rows) {
   return Array.isArray(rows)
     ? rows
         .filter((row) => row && Number.isFinite(new Date(row.t).getTime()) && Number.isFinite(Number(row.total)) && Number(row.total) >= 0)
-        .map((row) => ({ t: new Date(row.t).toISOString(), total: Number(row.total) }))
+        .map((row) => ({ t: new Date(row.t).toISOString(), total: Number(row.total), inferred: Boolean(row.inferred) }))
     : []
 }
 
@@ -2228,9 +2294,10 @@ function ProjectDetail(props) {
       setPasteMsg(merged.error)
       return
     }
-    onChange({ snapshots: merged.next })
+    const filled = inferMissingCloses(merged.next)
+    onChange({ snapshots: filled.merged })
     setQuickTotal('')
-    setPasteMsg('')
+    setPasteMsg(filled.inferred.length ? `已推算补全 ${filled.inferred.length} 天的收盘` : '')
     recompute(true, dailyFromSnapshots(merged.next), total)
   }
 
@@ -2245,7 +2312,8 @@ function ProjectDetail(props) {
       setPasteMsg(merged.error)
       return
     }
-    const next = merged.next
+    const filled = inferMissingCloses(merged.next)
+    const next = filled.merged
     const added = next.length - project.snapshots.length
     onChange({ snapshots: next })
     setPasteText('')
@@ -2348,10 +2416,11 @@ function ProjectDetail(props) {
         setPasteMsg(`采到 ${hit.raw || fmtPlays(hit.plays)}，比上次小，先不记录（可能是平台缓存）。`)
         return
       }
-      onChange({ snapshots: merged.next })
+      const filled = inferMissingCloses(merged.next)
+      onChange({ snapshots: filled.merged })
       const delta = previousTotal === null ? null : Number(hit.plays) - previousTotal
       setPasteMsg(
-        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}`,
+        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}${filled.inferred.length ? `；推算补全 ${filled.inferred.length} 天收盘` : ''}`,
       )
       recompute(true, dailyFromSnapshots(merged.next), Number(hit.plays))
     } catch (err) {
@@ -2526,7 +2595,10 @@ function ProjectDetail(props) {
                 const delta = prev ? row.total - prev.total : null
                 const rate = prev && minutes > 0 ? delta / minutes / 1e4 : null
                 return h('div', { key: `${row.t}-${absoluteIndex}`, style: { display: 'flex', gap: 8, alignItems: 'center', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-                  h('span', { style: { ...S.td, flex: 1, textAlign: 'left', color: 'var(--dsw-alias-label-secondary)' } }, fmtFullDateTime(row.t)),
+                  h('span', { style: { ...S.td, flex: 1, textAlign: 'left', color: 'var(--dsw-alias-label-secondary)' } },
+                    fmtFullDateTime(row.t),
+                    row.inferred ? h('span', { style: { ...S.chip, marginLeft: 6, fontSize: 10.5 } }, '推算') : null,
+                  ),
                   h('span', { style: { ...S.td, width: 74 } }, fmtPlays(row.total)),
                   h('span', { style: { ...S.td, width: 62, color: delta === null ? 'var(--dsw-alias-label-secondary)' : delta >= 0 ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-error-primary)' } }, delta === null ? '—' : `+${fmtPlays(delta)}`),
                   h('span', { style: { ...S.td, width: 84, color: 'var(--dsw-alias-label-secondary)' } }, rate === null ? '—' : rate.toFixed(2)),
@@ -2929,7 +3001,7 @@ function DramaOverlay() {
 
     return {
       inject: ['slots'],
-      __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey, runTimeseries, fuseDailyClose },
+      __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey, runTimeseries, fuseDailyClose, inferMissingCloses },
       apply(ctx) {
         dramaOpenSettings = () => {
           try {

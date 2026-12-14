@@ -161,13 +161,19 @@ function buildDocumentXml(project) {
     ['30 天落点', fmtWan(estimate.final || 0)],
   ]
   const dailyRows = [['日期', '当日新增']].concat(daily.map((row) => [row.date, fmtWan(row.plays)]))
-  const recordRows = [['时间', '总播放', '较上次', '万/分钟']].concat(
+  const recordRows = [['时间', '总播放', '较上次', '万/分钟', '来源']].concat(
     snapshots.map((row, index) => {
       const prev = index > 0 ? snapshots[index - 1] : null
       const minutes = prev ? (new Date(row.t) - new Date(prev.t)) / 60000 : 0
       const delta = prev ? Number(row.total) - Number(prev.total) : null
       const rate = prev && minutes > 0 ? (delta / minutes / 1e4).toFixed(2) : '—'
-      return [fmtTime(row.t), fmtWan(row.total), delta === null ? '—' : fmtWan(delta), rate]
+      return [
+        fmtTime(row.t),
+        fmtWan(row.total),
+        delta === null ? '—' : fmtWan(delta),
+        rate,
+        row.inferred ? '推算' : '记录',
+      ]
     }),
   )
 
@@ -181,7 +187,7 @@ function buildDocumentXml(project) {
     heading('三、逐日数据'),
     dailyRows.length > 1 ? table(dailyRows, [3000, 3600]) : para('暂无可比逐日数据。'),
     heading('四、全部记录'),
-    recordRows.length > 1 ? table(recordRows, [3200, 2200, 2200, 1800]) : para('暂无记录。'),
+    recordRows.length > 1 ? table(recordRows, [2600, 1900, 1900, 1500, 1200]) : para('暂无记录。'),
     heading('五、说明'),
     para('1. 播放量数据以「当前总播放量」为准，单位按万换算。'),
     para('2. 每日数据取当天最后一条记录；00:30 以内的记录归入前一天。'),
@@ -227,10 +233,10 @@ function buildTxt(project) {
     `记录条数：${snapshots.length}`,
     '',
     '【原始记录】',
-    '时间\t总播放(次)\t总播放(万)',
+    '时间\t总播放(次)\t总播放(万)\t来源',
   ]
   for (const row of snapshots) {
-    lines.push(`${fmtTime(row.t)}\t${Number(row.total)}\t${(Number(row.total) / 1e4).toFixed(2)}`)
+    lines.push(`${fmtTime(row.t)}\t${Number(row.total)}\t${(Number(row.total) / 1e4).toFixed(2)}\t${row.inferred ? '推算' : '记录'}`)
   }
   lines.push('', '【逐日新增】', '日期\t当日新增(次)\t当日新增(万)')
   for (const row of daily) {
