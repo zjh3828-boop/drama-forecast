@@ -842,7 +842,7 @@ function ProjectDetail(props) {
     const filled = inferMissingCloses(merged.next)
     onChange({ snapshots: filled.merged })
     setQuickTotal('')
-    setPasteMsg(filled.inferred.length ? `已推算补全 ${filled.inferred.length} 天的收盘` : '')
+    setPasteMsg(filled.inferred.length ? `已补全 ${filled.inferred.length} 天收盘（缺的日期已补齐）` : '')
     recompute(true, dailyFromSnapshots(merged.next), total)
   }
 
@@ -994,7 +994,7 @@ function ProjectDetail(props) {
       onChange({ snapshots: filled.merged })
       const delta = previousTotal === null ? null : Number(hit.plays) - previousTotal
       setPasteMsg(
-        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}${fuzzyScore ? `；按相近剧名「${hit.title}」记录（${Math.round(fuzzyScore * 100)}%），建议把项目名改成一致` : ''}${filled.inferred.length ? `；推算补全 ${filled.inferred.length} 天收盘` : ''}`,
+        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}${fuzzyScore ? `；按相近剧名「${hit.title}」记录（${Math.round(fuzzyScore * 100)}%），建议把项目名改成一致` : ''}${filled.inferred.length ? `；补全 ${filled.inferred.length} 天收盘` : ''}`,
       )
       recompute(true, dailyFromSnapshots(merged.next), Number(hit.plays))
     } catch (err) {

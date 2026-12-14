@@ -235,6 +235,42 @@ check('缺收盘自愈 inferMissingCloses', () => {
   return `补 1 天 · 收盘 ${fmtPlays(inferred.total)}`
 })
 
+
+check('缺收盘补全：整天缺失也能补', () => {
+  const rows = []
+  const now = new Date()
+  let total = 0
+  const day = (offset) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() + offset)
+    d.setHours(8, 0, 0, 0)
+    return d
+  }
+  const push = (offset, count, stepHours, perMin) => {
+    const base = day(offset)
+    for (let i = 0; i < count; i += 1) {
+      total += perMin * stepHours * 60
+      rows.push({ t: new Date(base.getTime() + i * stepHours * 3600000).toISOString(), total })
+    }
+  }
+  push(-3, 8, 2, 400)
+  // -2 整天没有记录；模拟这天到次日的自然增长
+  total += 60000
+  push(-1, 4, 3, 200)
+  push(0, 2, 4, 100)
+
+  const fill = inferMissingCloses(rows)
+  assert(fill.inferred.length >= 2, `应补多天，实际 ${fill.inferred.length}`)
+  for (let i = 1; i < fill.merged.length; i += 1) {
+    assert(new Date(fill.merged[i].t).getTime() >= new Date(fill.merged[i - 1].t).getTime(), '补全后未按时间排序')
+  }
+  const gapInferred = fill.inferred.filter((row) => row.basis === 'gap')
+  assert(gapInferred.length >= 1, '整天缺失的日期没有被补')
+  const daily = dailyFromSnapshots(fill.merged)
+  assert(daily.length >= 2, `补全后逐日条数太少 ${daily.length}`)
+  return `补 ${fill.inferred.length} 天（空洞 ${gapInferred.length} 天）`
+})
+
 const failed = results.filter((row) => !row.ok)
 for (const row of results) {
   console.log(`${row.ok ? 'PASS' : 'FAIL'}  ${row.name}${row.detail ? `  — ${row.detail}` : ''}`)

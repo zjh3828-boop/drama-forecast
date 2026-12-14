@@ -1398,7 +1398,11 @@ export function inferMissingCloses(snapshots, options = {}) {
   const cfg = { ...TIMESERIES_DEFAULTS, ...(options || {}) }
   const raw = Array.isArray(snapshots) ? snapshots : []
   const rows = raw
-    .map((item) => ({ t: new Date(item && item.t).getTime(), total: num(item && item.total, NaN), inferred: Boolean(item && item.inferred) }))
+    .map((item) => ({
+      t: new Date(item && item.t).getTime(),
+      total: num(item && item.total, NaN),
+      inferred: Boolean(item && item.inferred),
+    }))
     .filter((item) => Number.isFinite(item.t) && Number.isFinite(item.total))
     .sort((a, b) => a.t - b.t)
   if (rows.length < 2) return { inferred: [], merged: raw }
@@ -1410,31 +1414,44 @@ export function inferMissingCloses(snapshots, options = {}) {
     byDay.get(day).push(row)
   }
   const days = Array.from(byDay.keys()).sort()
+  const latest = days[days.length - 1]
   const closeTod = 23 * 60 + 30
 
-  const knownClose = new Map()
+  const dayClose = new Map()
+  const inferred = []
+  const pushClose = (day, total, basis) => {
+    if (!(total > 0)) return
+    const previous = dayClose.get(day)
+    if (previous !== undefined && previous >= total) return
+    dayClose.set(day, total)
+    const when = new Date(`${day}T23:59:00`)
+    if (Number.isNaN(when.getTime())) return
+    inferred.push({ t: when.toISOString(), total, inferred: true, basis })
+  }
+
+  // 已知收盘：该日最后一条在 23:30 之后
   for (const day of days) {
     const list = byDay.get(day)
     const last = list[list.length - 1]
-    if (tsTodOf(last.t) >= closeTod) knownClose.set(day, last.total)
+    if (tsTodOf(last.t) >= closeTod) dayClose.set(day, last.total)
   }
 
+  // 尾段样本：已知收盘日，各时刻到收盘的增量
   const tailPool = []
-  for (const [day, close] of knownClose) {
-    for (const row of byDay.get(day) || []) {
-      tailPool.push({ day, tod: tsTodOf(row.t), tail: close - row.total })
-    }
+  for (const day of days) {
+    const close = dayClose.get(day)
+    if (close === undefined) continue
+    for (const row of byDay.get(day)) tailPool.push({ day, tod: tsTodOf(row.t), tail: close - row.total })
   }
 
-  const inferred = []
-  for (let index = 0; index < days.length - 1; index += 1) {
+  // 第一遍：有记录但缺收盘的已完成日 → 按同时刻尾段推算
+  for (let index = 0; index < days.length; index += 1) {
     const day = days[index]
-    if (knownClose.has(day)) continue
+    if (day === latest) continue
+    if (dayClose.has(day)) continue
     const list = byDay.get(day)
     const last = list[list.length - 1]
     const tod = tsTodOf(last.t)
-    if (tod >= closeTod) continue
-
     const near = tailPool.filter((item) => item.day !== day && Math.abs(item.tod - tod) <= cfg.tailWindowMinutes)
     let tail = near.length ? tsMean(near.map((item) => item.tail)) : null
     let basis = 'history'
@@ -1445,10 +1462,38 @@ export function inferMissingCloses(snapshots, options = {}) {
       tail = Math.max(0, rate) * (1440 - tod) * 0.85
       basis = 'fallback'
     }
-    if (!(tail > 0)) continue
-    const when = new Date(`${day}T23:59:00`)
-    if (Number.isNaN(when.getTime())) continue
-    inferred.push({ t: when.toISOString(), total: last.total + tail, inferred: true, basis })
+    if (tail > 0) pushClose(day, last.total + tail, basis)
+  }
+
+  // 第二遍：整段缺失的日期 → 前一收盘到下一天首条记录之间按天均分
+  const dayStart = (key) => {
+    const parts = key.split('-').map(Number)
+    return new Date(parts[0], parts[1] - 1, parts[2]).getTime()
+  }
+  const daysBetween = (fromKey, toKey) => {
+    const out = []
+    const from = dayStart(fromKey)
+    const to = dayStart(toKey)
+    for (let cursor = from + 86400000; cursor < to; cursor += 86400000) {
+      const date = new Date(cursor)
+      out.push(`${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`)
+    }
+    return out
+  }
+
+  for (let index = 0; index < days.length - 1; index += 1) {
+    const day = days[index]
+    const nextDay = days[index + 1]
+    const anchor = dayClose.get(day)
+    if (anchor === undefined) continue
+    const gaps = daysBetween(day, nextDay)
+    if (!gaps.length) continue
+    const nextFirst = byDay.get(nextDay)[0]
+    const span = gaps.length + 1
+    const growth = nextFirst.total - anchor
+    if (!(growth > 0)) continue
+    const per = growth / span
+    gaps.forEach((gapDay, order) => pushClose(gapDay, anchor + per * (order + 1), 'gap'))
   }
 
   if (!inferred.length) return { inferred: [], merged: raw }
