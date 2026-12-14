@@ -3,3 +3,12 @@ node_modules/
 .DS_Store
 Thumbs.db
 .dsh-backup/
+# 导出产物与备份，禁止进仓库
+播放量-*
+短剧跑量-*
+*.docx
+*.xlsx
+导出/
+export/
+backup/
+.data-markers

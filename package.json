@@ -1,6 +1,6 @@
 {
   "name": "@local/drama-forecast",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "type": "module",
   "description": "短剧跑量看板：多项目、每日一个数、自动趋势与落点外推。",
@@ -21,6 +21,7 @@
     "build-client.mjs",
     "smoke.mjs",
     "integration.mjs",
+    "privacy.mjs",
     "release.mjs",
     "version.json",
     "cordis.patch.yml",

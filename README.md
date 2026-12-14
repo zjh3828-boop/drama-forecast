@@ -1,6 +1,8 @@
 # 短剧跑量看板
 
 > **使用前请先读 [DISCLAIMER.md](DISCLAIMER.md)**：本插件仅作技术辅助，播放量数据、推演结果与导出内容的准确性和合规性由使用者负责；自动抓取需遵守平台协议与当地法律，账号风险由使用者承担。
+>
+> **仓库只含插件代码**：你的剧名、播放量等数据只存在浏览器 localStorage，导出文件写到你自己选的目录，都不会进入本仓库。提交前可跑 `privacy.mjs` 自查。
 
 一个多项目看板：一部剧一个项目，随时填当前总播放量，自动算趋势、预计落点和三档概率。抓取由插件自己管理的浏览器完成，不需要手动开 Chrome。
 
@@ -67,6 +69,8 @@ $env:ELECTRON_RUN_AS_NODE='1'
 $env:ELECTRON_RUN_AS_NODE='1'
 & "<DSH 安装目录>\DeepSeek Harness.exe" build-client.mjs
 & "<DSH 安装目录>\DeepSeek Harness.exe" smoke.mjs
+& "<DSH 安装目录>\DeepSeek Harness.exe" integration.mjs
+& "<DSH 安装目录>\DeepSeek Harness.exe" privacy.mjs
 ```
 
 改动 `index.js`、`browser.mjs` 或 `model.mjs` 后，需要在 DSH 里把插件关一次再开一次，Host 才会加载新代码；只改 `ui.js`/`client.js` 则刷新页面即可。
