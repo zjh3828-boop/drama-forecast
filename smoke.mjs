@@ -198,4 +198,40 @@ const capped = t.mergeSnapshots([], many)
 assert(capped.next.length === 1000, '记录不应该有上限')
 assert(capped.dropped === 0, '不应该删除任何记录')
 
+// 8. 时序规则：峰值低估、脏数据丢弃、融合区间
+function dayRows(dayOffset, startTotal, perMin) {
+  const rows = []
+  let total = startTotal
+  const day = new Date()
+  day.setHours(8, 0, 0, 0)
+  day.setDate(day.getDate() + dayOffset)
+  for (let i = 0; i < 28; i += 1) {
+    total += perMin * 30
+    rows.push({ t: new Date(day.getTime() + i * 30 * 60000).toISOString(), total })
+  }
+  return { rows, close: total }
+}
+const tsRows = (() => {
+  const a = dayRows(-3, 0, 1000)
+  const b = dayRows(-2, a.close, 3000)
+  const c = dayRows(-1, b.close, 500)
+  const d = dayRows(0, c.close, 100)
+  return [...a.rows, ...b.rows, ...c.rows, ...d.rows]
+})()
+const ts = t.runTimeseries(tsRows)
+assert(ts, '时序规则没有返回结果')
+assert(ts.trend === '偏弱（峰值低估）', `趋势标签不对：${ts.trend}`)
+assert(ts.is_peak_underestimate === true, '峰值低估没有触发')
+assert(ts.risk_level === '高风险' || ts.risk_level === '低风险', '风险等级不是高/低')
+assert(Number.isFinite(ts.estimate_close), '预估收盘不是数值')
+
+const dirtyRows = tsRows.map((row) => ({ ...row }))
+dirtyRows.splice(10, 0, { t: tsRows[9].t, total: 1 })
+assert(t.runTimeseries(dirtyRows).meta.dirty_dropped >= 1, '脏数据没有被丢弃')
+
+const fused = t.fuseDailyClose(tsRows)
+assert(fused, '融合结果为空')
+assert(fused.low <= fused.point && fused.point <= fused.high, '融合区间不包含单点')
+assert(fused.ts && fused.ts.trend, '融合结果缺少时序标签')
+
 console.log('all smoke checks passed')

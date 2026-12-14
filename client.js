@@ -1143,6 +1143,266 @@ function renderMarkdown(r) {
   return lines.join('\n')
 }
 
+// ── 时序推理规则（经验外推，不模拟平台分发） ───────────────────────────────
+const TIMESERIES_DEFAULTS = {
+  underestimateRateRatio: 0.4,
+  underestimateDailyRatio: 0.45,
+  underestimateDropRatio: 0.6,
+  underestimateSamples: 3,
+  tailCorrection: 0.6,
+  lateNightCorrection: 0.5,
+  lateNightMinutes: 30,
+  jitter: 0.05,
+  stallRatePerMin: 100,
+  stallMinutes: 30,
+  cliffDropRatio: 0.85,
+  tailWindowMinutes: 45,
+}
+
+function tsTodOf(ms) {
+  const date = new Date(ms)
+  return date.getHours() * 60 + date.getMinutes()
+}
+
+function tsMean(values) {
+  const list = values.filter((value) => Number.isFinite(value))
+  if (!list.length) return null
+  return list.reduce((sum, value) => sum + value, 0) / list.length
+}
+
+/**
+ * 严格按 Step1–7 执行的经验时序外推。
+ * 持久变量通过按时间重放快照重建，保证同一份数据每次得到相同结论。
+ */
+function runTimeseries(snapshots, options = {}) {
+  const cfg = { ...TIMESERIES_DEFAULTS, ...(options || {}) }
+  const rows = (Array.isArray(snapshots) ? snapshots : [])
+    .map((item) => ({ t: new Date(item && item.t).getTime(), total: num(item && item.total, NaN) }))
+    .filter((item) => Number.isFinite(item.t) && Number.isFinite(item.total))
+    .sort((a, b) => a.t - b.t)
+  if (rows.length < 2) return null
+
+  const dayClose = new Map()
+  const daySamples = new Map()
+  const rateHistory = []
+  const tailHistory = []
+  let lastValid = null
+  let dirty = 0
+
+  for (const row of rows) {
+    const day = dataDayKey(row.t)
+    if (!daySamples.has(day)) daySamples.set(day, [])
+    daySamples.get(day).push(row)
+
+    // Step1 脏数据：小于上一条有效值，丢弃且不更新任何状态
+    if (lastValid && row.total < lastValid.total) {
+      dirty += 1
+      continue
+    }
+    // Step2 速率
+    if (lastValid) {
+      const gap = (row.t - lastValid.t) / 60000
+      if (gap > 0) {
+        rateHistory.push({
+          day,
+          tod: tsTodOf(row.t),
+          rate: (row.total - lastValid.total) / gap,
+          ts: row.t,
+        })
+      }
+    }
+    lastValid = row
+    dayClose.set(day, row.total)
+    // 尾部增量按当日收盘回填（该日结束时统一计算）
+  }
+
+  const days = Array.from(dayClose.keys()).sort()
+  const dailyIncrease = new Map()
+  for (let i = 1; i < days.length; i += 1) {
+    dailyIncrease.set(days[i], dayClose.get(days[i]) - dayClose.get(days[i - 1]))
+  }
+
+  const currentDay = dataDayKey(lastValid.t)
+  for (const day of days) {
+    if (day >= currentDay) continue
+    const close = dayClose.get(day)
+    for (const sample of daySamples.get(day) || []) {
+      tailHistory.push({ day, tod: tsTodOf(sample.t), tail: close - sample.total })
+    }
+  }
+
+  // Step4.1 峰值识别：日增最大，且后续至少两天低于该值
+  let peak = null
+  const dayList = days.filter((day) => dailyIncrease.has(day))
+  if (dayList.length >= 3) {
+    let bestIndex = -1
+    let best = -Infinity
+    dayList.forEach((day, index) => {
+      const inc = dailyIncrease.get(day)
+      if (inc > best) {
+        best = inc
+        bestIndex = index
+      }
+    })
+    const later = dayList.slice(bestIndex + 1)
+    if (bestIndex >= 0 && later.length >= 2 && later.every((day) => dailyIncrease.get(day) < best)) {
+      const peakDay = dayList[bestIndex]
+      const samples = daySamples.get(peakDay) || []
+      peak = {
+        day: peakDay,
+        dailyGain: best,
+        firstTotal: samples.length ? samples[0].total : 0,
+        samples,
+        rates: rateHistory.filter((item) => item.day === peakDay).map((item) => ({ tod: item.tod, rate: item.rate })),
+      }
+    }
+  }
+
+  const currentRate = rateHistory.length ? rateHistory[rateHistory.length - 1].rate : null
+  if (currentRate === null) return null
+
+  const currentTod = tsTodOf(lastValid.t)
+  let prevDay = null
+  for (const day of days) {
+    if (day < currentDay) prevDay = day
+  }
+  const dailyIncreaseNow = prevDay ? lastValid.total - dayClose.get(prevDay) : null
+
+  const near = (list, tod, windowMinutes) => list.filter((item) => Math.abs(item.tod - tod) <= windowMinutes)
+  const baseRate = tsMean(near(rateHistory.filter((item) => item.day !== currentDay), currentTod, 60).map((item) => item.rate))
+  const peakRate = peak ? tsMean(near(peak.rates, currentTod, 60).map((item) => item.rate)) : null
+
+  // Step4.2 峰值低估判定（爬坡期不执行）
+  let isPeakUnderestimate = false
+  if (peak) {
+    const ratioA = peakRate && peakRate > 0 ? currentRate / peakRate : null
+    let ratioB = null
+    const currentFirst = (daySamples.get(currentDay) || [])[0]
+    if (currentFirst && peak.firstTotal !== null) {
+      const upto = peak.samples.filter((sample) => tsTodOf(sample.t) <= currentTod)
+      const peakCum = upto.length ? upto[upto.length - 1].total - peak.firstTotal : 0
+      const currentCum = lastValid.total - currentFirst.total
+      if (peakCum > 0) ratioB = currentCum / peakCum
+    }
+    const lastSamples = rateHistory.slice(-Math.max(1, cfg.underestimateSamples))
+    const condC =
+      rateHistory.length >= cfg.underestimateSamples &&
+      lastSamples.every((item) => {
+        const ref = tsMean(near(peak.rates, item.tod, 60).map((x) => x.rate))
+        return ref !== null && ref > 0 && item.rate / ref <= 1 - cfg.underestimateDropRatio
+      })
+    isPeakUnderestimate =
+      (ratioA !== null && ratioA <= cfg.underestimateRateRatio) ||
+      (ratioB !== null && ratioB <= cfg.underestimateDailyRatio) ||
+      condC
+  }
+
+  // Step4.3 趋势（单一标签）
+  const ratio = baseRate && baseRate > 0 ? currentRate / baseRate : null
+  let trend = '中性'
+  if (ratio !== null && Math.abs(ratio - 1) <= cfg.jitter) {
+    trend = '中性'
+  } else if (ratio !== null && ratio >= 1) {
+    trend = '偏强'
+  } else if (isPeakUnderestimate) {
+    trend = '偏弱（峰值低估）'
+  } else if (ratio !== null) {
+    trend = '偏弱'
+  }
+
+  // Step5 收盘预估（单值，不做多情景）
+  const minutesLeft = Math.max(0, 1440 - currentTod)
+  const tailNear = tailHistory.filter((item) => item.day < currentDay && Math.abs(item.tod - currentTod) <= cfg.tailWindowMinutes)
+  const expectedTail = tailNear.length
+    ? tsMean(tailNear.map((item) => item.tail))
+    : Math.max(0, currentRate) * minutesLeft * 0.85
+  const correction =
+    (isPeakUnderestimate ? cfg.tailCorrection : 1) * (minutesLeft < cfg.lateNightMinutes ? cfg.lateNightCorrection : 1)
+  const estimateClose = lastValid.total + expectedTail * correction
+
+  // Step6 风险（高 / 低）
+  const longTail = rateHistory.filter((item) => item.day !== currentDay && (item.tod < 360 || item.tod >= 1320))
+  const longTailMean = tsMean(longTail.map((item) => item.rate))
+  const recent = rateHistory.filter((item) => lastValid.t - item.ts <= cfg.stallMinutes * 60000)
+  const condStall = recent.length >= 2 && recent.every((item) => item.rate <= cfg.stallRatePerMin)
+  const condCliff = longTailMean !== null && longTailMean > 0 && currentRate <= longTailMean * (1 - cfg.cliffDropRatio)
+  const riskLevel = condStall || condCliff ? '高风险' : '低风险'
+
+  return {
+    rate_per_min: currentRate,
+    daily_increase: dailyIncreaseNow,
+    estimate_close: estimateClose,
+    trend,
+    risk_level: riskLevel,
+    is_peak_underestimate: isPeakUnderestimate,
+    meta: {
+      phase: peak ? '衰减周期' : '爬坡期',
+      peak_day: peak ? peak.day : null,
+      peak_daily_gain: peak ? peak.dailyGain : null,
+      base_rate: baseRate,
+      peak_rate: peakRate,
+      expected_tail: expectedTail,
+      correction_factor: correction,
+      minutes_left: minutesLeft,
+      long_tail_mean: longTailMean,
+      samples: rateHistory.length,
+      dirty_dropped: dirty,
+      current_day: currentDay,
+      current_tod: currentTod,
+    },
+  }
+}
+
+/**
+ * 融合当日收盘区间：保留原有衰减区间，并把经验时序单点按 ±toleranceMinutes 误差并入。
+ * 单点仍用原模型的收盘估计，区间取两者并集。
+ */
+function fuseDailyClose(snapshots, options = {}) {
+  const base = projectTodayClose(snapshots)
+  const ts = runTimeseries(snapshots, options)
+  if (!base && !ts) return null
+  if (!base) {
+    return {
+      point: ts.estimate_close,
+      added: ts.daily_increase,
+      low: ts.estimate_close,
+      high: ts.estimate_close,
+      minutesLeft: ts.meta.minutes_left,
+      rough: true,
+      rate: ts.rate_per_min,
+      ts,
+      fusion: { tolerance: 0, deviation: 0, mode: 'timeseries-only' },
+    }
+  }
+  if (!ts) {
+    return {
+      point: base.close,
+      added: base.added,
+      low: base.closeLow,
+      high: base.closeHigh,
+      minutesLeft: base.minutesLeft,
+      rough: base.rough,
+      rate: base.rate,
+      ts: null,
+      fusion: { tolerance: 0, deviation: 0, mode: 'decay-only' },
+    }
+  }
+  const tolerance = Math.abs(ts.rate_per_min) * num(options.toleranceMinutes, 30)
+  const deviation = Math.abs(ts.estimate_close - base.close)
+  const band = deviation + tolerance
+  return {
+    point: base.close,
+    added: base.added,
+    low: Math.min(base.closeLow, base.close - band),
+    high: Math.max(base.closeHigh, base.close + band),
+    minutesLeft: base.minutesLeft,
+    rough: base.rough,
+    rate: base.rate,
+    ts,
+    fusion: { tolerance, deviation, band: Number(band.toFixed(2)), mode: 'fused' },
+  }
+}
+
 
 // 面板 UI：项目列表 + 单剧实时详情（由 build-client.mjs 与 model.mjs 一起内联进 client.js）
 // 作用域内已有：h、React、runForecast、estimateFromSeries、analyzeSnapshots、dailyFromSnapshots、
@@ -1255,6 +1515,12 @@ function statusLabel(status) {
 function statusColor(status) {
   if (status === 'accelerating') return 'var(--dsw-alias-state-success-primary)'
   if (status === 'slowing') return 'var(--dsw-alias-state-error-primary)'
+  return 'var(--dsw-alias-label-secondary)'
+}
+
+function trendColor(trend) {
+  if (trend === '偏强') return 'var(--dsw-alias-state-success-primary)'
+  if (trend === '偏弱' || trend === '偏弱（峰值低估）') return 'var(--dsw-alias-state-error-primary)'
   return 'var(--dsw-alias-label-secondary)'
 }
 
@@ -2107,7 +2373,7 @@ function ProjectDetail(props) {
   const lastInterval = live.intervals.length ? live.intervals[live.intervals.length - 1] : null
   const perMinute = Math.max(live.last_rate, 0) / 1e4
   const lastIsToday = live.last ? dataDayKey(live.last.t) === dataDayKey(Date.now()) : false
-  const dayClose = project.snapshots.length ? projectTodayClose(project.snapshots) : null
+  const fused = project.snapshots.length ? fuseDailyClose(project.snapshots) : null
 
   return h(
     'div',
@@ -2176,12 +2442,30 @@ function ProjectDetail(props) {
               : null,
             h('div', { style: { fontSize: 13, marginTop: 6 } },
               `${lastIsToday ? '今日' : fmtDateTime(live.last.t).slice(0, 5)}累计 ${fmtPlays(live.today_total)}（较前一日收盘 ${live.today >= 0 ? '+' : ''}${fmtPlays(live.today)}，已记 ${live.today_count} 次）`),
-            dayClose && dayClose.minutesLeft > 0
+            fused
               ? h('div', { style: { marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                  fused.ts
+                    ? h('div', { style: { ...S.row, gap: 8, marginBottom: 6 } },
+                        h('span', { style: { ...S.chip, color: trendColor(fused.ts.trend), borderColor: trendColor(fused.ts.trend) } }, fused.ts.trend),
+                        h('span', {
+                          style: {
+                            ...S.chip,
+                            color: fused.ts.risk_level === '高风险' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-success-primary)',
+                            borderColor: 'currentColor',
+                          },
+                        }, fused.ts.risk_level),
+                        fused.ts.is_peak_underestimate ? h('span', { style: { ...S.chip } }, '峰值低估') : null,
+                        h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, fused.ts.meta.phase),
+                      )
+                    : null,
                   h('div', { style: { fontSize: 13 } },
-                    `预计 24:00 累计 ${fmtPlays(dayClose.close)}（今日 +${fmtPlays(dayClose.added)}）`),
+                    `预计 24:00 累计 ${fmtPlays(fused.point)}（今日 +${fmtPlays(fused.added)}）`),
                   h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginTop: 2 } },
-                    `区间 ${fmtPlays(dayClose.closeLow)} – ${fmtPlays(dayClose.closeHigh)} · 按当前 ${(dayClose.rate / 1e4).toFixed(2)} 万/分钟 + 晚间衰减估算${dayClose.rough ? '（样本少，偏粗）' : ''}`),
+                    `区间 ${fmtPlays(fused.low)} – ${fmtPlays(fused.high)} · 融合：当前 ${(fused.rate / 1e4).toFixed(2)} 万/分钟 + 晚间衰减 + 经验时序 ±30 分钟${fused.rough ? '（样本少，偏粗）' : ''}`),
+                  fused.ts
+                    ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginTop: 2 } },
+                        `经验时序单点 ${fmtPlays(fused.ts.estimate_close)} · 今日新增 ${fused.ts.daily_increase === null ? '—' : fmtPlays(fused.ts.daily_increase)} · 剩余 ${fused.ts.meta.minutes_left} 分钟`)
+                    : null,
                 )
               : null,
           )
@@ -2641,7 +2925,7 @@ function DramaOverlay() {
 
     return {
       inject: ['slots'],
-      __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey },
+      __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey, runTimeseries, fuseDailyClose },
       apply(ctx) {
         dramaOpenSettings = () => {
           try {

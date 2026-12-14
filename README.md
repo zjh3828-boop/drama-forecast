@@ -13,7 +13,7 @@
 | `update.mjs` | 自更新：从 GitHub 拉清单、校验哈希、覆盖文件 |
 | `usage.mjs` | 余额和 token 用量（会话事件汇总） |
 | `export.mjs` | 导出：生成 .docx（Word）和 .txt（播放量原始数据） |
-| `model.mjs` | 计算内核：趋势、衰减、蒙特卡洛、当日收盘预测、按日聚合 |
+| `model.mjs` | 计算内核：趋势、衰减、蒙特卡洛、当日收盘预测、按日聚合、经验时序规则（融合） |
 | `ui.js` | 面板界面源码 |
 | `client.js` | 面板界面构建产物（浏览器实际加载这个） |
 | `build-client.mjs` | 把 model + ui 内联成 client.js |

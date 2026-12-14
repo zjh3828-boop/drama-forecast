@@ -112,6 +112,12 @@ function statusColor(status) {
   return 'var(--dsw-alias-label-secondary)'
 }
 
+function trendColor(trend) {
+  if (trend === '偏强') return 'var(--dsw-alias-state-success-primary)'
+  if (trend === '偏弱' || trend === '偏弱（峰值低估）') return 'var(--dsw-alias-state-error-primary)'
+  return 'var(--dsw-alias-label-secondary)'
+}
+
 /** 粘贴：每行「日期 累计总播放(万)」；无日期按今天处理。 */
 function parseTotals(text) {
   const rows = []
@@ -961,7 +967,7 @@ function ProjectDetail(props) {
   const lastInterval = live.intervals.length ? live.intervals[live.intervals.length - 1] : null
   const perMinute = Math.max(live.last_rate, 0) / 1e4
   const lastIsToday = live.last ? dataDayKey(live.last.t) === dataDayKey(Date.now()) : false
-  const dayClose = project.snapshots.length ? projectTodayClose(project.snapshots) : null
+  const fused = project.snapshots.length ? fuseDailyClose(project.snapshots) : null
 
   return h(
     'div',
@@ -1030,12 +1036,30 @@ function ProjectDetail(props) {
               : null,
             h('div', { style: { fontSize: 13, marginTop: 6 } },
               `${lastIsToday ? '今日' : fmtDateTime(live.last.t).slice(0, 5)}累计 ${fmtPlays(live.today_total)}（较前一日收盘 ${live.today >= 0 ? '+' : ''}${fmtPlays(live.today)}，已记 ${live.today_count} 次）`),
-            dayClose && dayClose.minutesLeft > 0
+            fused
               ? h('div', { style: { marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                  fused.ts
+                    ? h('div', { style: { ...S.row, gap: 8, marginBottom: 6 } },
+                        h('span', { style: { ...S.chip, color: trendColor(fused.ts.trend), borderColor: trendColor(fused.ts.trend) } }, fused.ts.trend),
+                        h('span', {
+                          style: {
+                            ...S.chip,
+                            color: fused.ts.risk_level === '高风险' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-state-success-primary)',
+                            borderColor: 'currentColor',
+                          },
+                        }, fused.ts.risk_level),
+                        fused.ts.is_peak_underestimate ? h('span', { style: { ...S.chip } }, '峰值低估') : null,
+                        h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, fused.ts.meta.phase),
+                      )
+                    : null,
                   h('div', { style: { fontSize: 13 } },
-                    `预计 24:00 累计 ${fmtPlays(dayClose.close)}（今日 +${fmtPlays(dayClose.added)}）`),
+                    `预计 24:00 累计 ${fmtPlays(fused.point)}（今日 +${fmtPlays(fused.added)}）`),
                   h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginTop: 2 } },
-                    `区间 ${fmtPlays(dayClose.closeLow)} – ${fmtPlays(dayClose.closeHigh)} · 按当前 ${(dayClose.rate / 1e4).toFixed(2)} 万/分钟 + 晚间衰减估算${dayClose.rough ? '（样本少，偏粗）' : ''}`),
+                    `区间 ${fmtPlays(fused.low)} – ${fmtPlays(fused.high)} · 融合：当前 ${(fused.rate / 1e4).toFixed(2)} 万/分钟 + 晚间衰减 + 经验时序 ±30 分钟${fused.rough ? '（样本少，偏粗）' : ''}`),
+                  fused.ts
+                    ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginTop: 2 } },
+                        `经验时序单点 ${fmtPlays(fused.ts.estimate_close)} · 今日新增 ${fused.ts.daily_increase === null ? '—' : fmtPlays(fused.ts.daily_increase)} · 剩余 ${fused.ts.meta.minutes_left} 分钟`)
+                    : null,
                 )
               : null,
           )

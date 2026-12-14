@@ -39,7 +39,7 @@ ${ui}
 
     return {
       inject: ['slots'],
-      __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey },
+      __test: { analyzeSnapshots, estimateFromSnapshots, mergeSnapshots, dataDayKey, runTimeseries, fuseDailyClose },
       apply(ctx) {
         dramaOpenSettings = () => {
           try {
