@@ -1475,11 +1475,17 @@ function inferMissingCloses(snapshots, options = {}) {
     if (tail === null || tail <= 0) {
       const prev = list.length > 1 ? list[list.length - 2] : null
       const minutes = prev ? (last.t - prev.t) / 60000 : 0
-      const rate = prev && minutes > 0 ? (last.total - prev.total) / minutes : 0
+      let rate = prev && minutes > 0 ? (last.total - prev.total) / minutes : 0
+      if (!(rate > 0) && list.length > 1) {
+        // 最后一段没涨，退回用当天整体速率，避免整天为 0
+        const first = list[0]
+        const span = (last.t - first.t) / 60000
+        rate = span > 0 ? (last.total - first.total) / span : 0
+      }
       tail = Math.max(0, rate) * (1440 - tod) * 0.85
       basis = 'fallback'
     }
-    if (tail > 0) pushClose(day, last.total + tail, basis)
+    pushClose(day, last.total + Math.max(0, tail), basis)
   }
 
   // 第二遍：整段缺失的日期 → 前一收盘到下一天首条记录之间按天均分
