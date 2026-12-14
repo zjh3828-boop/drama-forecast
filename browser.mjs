@@ -74,14 +74,10 @@ const EXTRACT = `(() => {
     if (seen.has(title)) continue
     const num = parseFloat(String(m[2]).replace(/[,，]/g, ''))
     if (!Number.isFinite(num) || num <= 0) continue
-    let unit = m[3] || ''
-    let assumed = false
-    if (!unit) {
-      if (num < 10000) { unit = '万'; assumed = true } else { unit = '' }
-    }
+    const unit = m[3] || ''
     const plays = unit === '亿' ? num * 1e8 : unit === '万' ? num * 1e4 : num
     seen.add(title)
-    out.push({ title, plays, raw: String(m[2]) + (m[3] || (assumed ? '万(推定)' : '')) })
+    out.push({ title, plays, raw: String(m[2]).replace(/[,，]/g, '') + unit })
   }
   return out
 })()`

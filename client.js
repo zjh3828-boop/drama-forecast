@@ -2458,7 +2458,13 @@ function ProjectDetail(props) {
       const previousTotal = project.snapshots.length ? project.snapshots[project.snapshots.length - 1].total : null
       const merged = mergeSnapshots(project.snapshots, [{ t: new Date().toISOString(), total: Number(hit.plays) }])
       if (merged.error) {
-        setPasteMsg(`采到 ${hit.raw || fmtPlays(hit.plays)}，比上次小，先不记录（可能是平台缓存）。`)
+        const lastTotal = project.snapshots.length ? project.snapshots[project.snapshots.length - 1].total : 0
+        const ratio = lastTotal > 0 ? Number(hit.plays) / lastTotal : 1
+        setPasteMsg(
+          ratio < 0.2
+            ? `采到 ${hit.raw || fmtPlays(hit.plays)}，比上次的 ${fmtPlays(lastTotal)} 小很多（不到 20%）。多半是单位/口径不同，先不记录，请核对后再手动填。`
+            : `采到 ${hit.raw || fmtPlays(hit.plays)}，比上次小，先不记录（可能是平台缓存）。`,
+        )
         return
       }
       const filled = inferMissingCloses(merged.next)
