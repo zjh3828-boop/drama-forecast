@@ -24,6 +24,7 @@ const FILES = [
   'client.js',
   'build-client.mjs',
   'smoke.mjs',
+  'integration.mjs',
   'release.mjs',
   'package.json',
   'cordis.patch.yml',

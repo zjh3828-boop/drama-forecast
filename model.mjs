@@ -966,11 +966,15 @@ export function compareRuns(previous, current) {
   const changes = []
   const prevInput = previous.input && typeof previous.input === 'object' ? previous.input : {}
   const same = (a, b) => Number.isFinite(num(a, NaN)) && num(a, 0) === num(b, 0)
-  if (!same(prevInput.budget_yuan, current.profile.budget_yuan)) {
+  if (!same(prevInput.budget_yuan, current.profile.budget_yuan) && Number.isFinite(num(prevInput.budget_yuan, NaN))) {
     changes.push({ label: '投放预算', from: fmtMoney(num(prevInput.budget_yuan, 0)), to: fmtMoney(current.profile.budget_yuan) })
   }
-  if (Number.isFinite(num(prevInput.quality, NaN)) && Math.abs(num(prevInput.quality, 0) - current.profile.quality) >= 0.3) {
-    changes.push({ label: '质量总分', from: num(prevInput.quality, 0).toFixed(1), to: current.profile.quality.toFixed(1) })
+  if (
+    Number.isFinite(num(prevInput.quality, NaN)) &&
+    Number.isFinite(num(current.profile.quality, NaN)) &&
+    Math.abs(num(prevInput.quality, 0) - num(current.profile.quality, 0)) >= 0.3
+  ) {
+    changes.push({ label: '质量总分', from: num(prevInput.quality, 0).toFixed(1), to: num(current.profile.quality, 0).toFixed(1) })
   }
   if (Number.isFinite(num(prevInput.observed_plays, NaN)) && current.observed && Math.abs(num(prevInput.observed_plays, 0) - current.observed.plays) > 1) {
     changes.push({ label: '已播播放', from: fmtPlays(num(prevInput.observed_plays, 0)), to: fmtPlays(current.observed.plays) })

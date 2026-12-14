@@ -1162,7 +1162,7 @@ function ProjectDetail(props) {
       ? h('div', { style: S.card },
           h('div', { style: S.cardTitle }, '还差一步'),
           h('div', { style: { fontSize: 13 } },
-            `目前可比 ${summary.days} 天（累计 ${fmtPlays(summary.total)}）。再积累 ${3 - summary.days} 天，才能外推最终落点和三档概率。`))
+            `目前可比 ${summary.days} 天（累计 ${fmtPlays(live.last ? live.last.total : summary.total)}）。再积累 ${3 - summary.days} 天，才能外推最终落点和三档概率。`))
       : null,
 
     r
