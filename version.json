@@ -1,8 +1,8 @@
 {
-  "version": "0.9.2",
+  "version": "0.9.3",
   "dsh": "0.2.2-rc.5",
   "releasedAt": "2026-12-14",
-  "notes": "仓库隐私自查脚本；忽略导出产物；README 说明数据不进仓库",
+  "notes": "修复隐私自查脚本注释语法",
   "files": {
     "index.js": "386a6a240410190e8169fc5da50b39d7c3581baa6949fe5627804a38a666bb87",
     "browser.mjs": "8336fe56c7e5cf98a9ccf86c00a9764fe4d371c06114a71d5027b30fd759990d",
@@ -14,9 +14,9 @@
     "build-client.mjs": "f47693d88c474b607ff3130485a2860b792e7de93ed811d82db7b740578bc922",
     "smoke.mjs": "a00a825dcfb9a94ece5cd2c16cb12977616fbeaab0b96e49e0ecf1e20a671516",
     "integration.mjs": "a895547b1a12ab5c597890fbce9b7bf07d037c919d5d98a80503076a8e576686",
-    "privacy.mjs": "39b1cf081e78972a91bf844facabe7d28882f1b529f97fc78ec2cbd4ec368345",
+    "privacy.mjs": "dd60c1aa365f278bb116cc6abcecb7d666461fc59c5c17011984e25c63244d0a",
     "release.mjs": "6af057507ffcdd8837651908c38debebf750954b4e2815192f60c50c4b804557",
-    "package.json": "4a55cdcd33c0871c31196f9dd300563fb933c462477e3583e1f0243b55c850f4",
+    "package.json": "6e6fd977d89fd033103b3d4fc59aa4562d1158c3cf1e8749ca961b6582aad2a1",
     "cordis.patch.yml": "90b921f1229c23b319bbb1049e632f517f976e28612e967b06b0766f2097ff57",
     "icon.svg": "b7cd82717aa1d1d29c9a87b32d2386483a46c2df53edfd5272201c2a6b85375c",
     "LICENSE": "be0afcf2e6ff52b41c860285c8de6f8da291d60d0696e9489d4580ae62c10362",

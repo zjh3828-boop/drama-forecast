@@ -1,6 +1,6 @@
-# 提交前自查：仓库里不应出现你的项目数据
-# 用法：node privacy.mjs（或用 DSH 的 node 执行）
-# 可选：在插件目录放一个 .data-markers（每行一个词，例如剧名），脚本会额外按这些词扫描；该文件已被 .gitignore 忽略。
+// 提交前自查：仓库里不应出现你的项目数据
+// 用法：node privacy.mjs（或用 DSH 的 node 执行）
+// 可选：在插件目录放一个 .data-markers（每行一个词，例如剧名），脚本会额外按这些词扫描；该文件已被 .gitignore 忽略。
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
