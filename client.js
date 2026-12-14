@@ -1411,9 +1411,40 @@ function fuseDailyClose(snapshots, options = {}) {
  * 缺收盘自愈：已完成的某天最后一条记录早于 23:30 时，用历史同时刻尾段增量推算该日收盘。
  * 返回 { inferred: [{t,total,inferred:true,basis}], merged }，merged 已按时间排序。
  */
+function isCloseRecord(day, row) {
+  const time = new Date(row.t).getTime()
+  if (dataDayKey(time) !== day) return false
+  if (tsTodOf(time) >= 23 * 60 + 30) return true
+  // 00:00–00:29 的记录按 00:30 规则属于前一天，它就是那天的真实收盘
+  return localDayKey(time) > day
+}
+
+/** 清理失效的推算行：所在日已有真实收盘，或推算值高于其后的真实记录。 */
+function pruneStaleInferred(rows) {
+  const sorted = rows.slice().sort((a, b) => new Date(a.t) - new Date(b.t))
+  const out = []
+  for (let index = 0; index < sorted.length; index += 1) {
+    const row = sorted[index]
+    if (!row.inferred) {
+      out.push(row)
+      continue
+    }
+    const time = new Date(row.t).getTime()
+    const day = dataDayKey(time)
+    const sameDay = sorted.filter((item) => dataDayKey(new Date(item.t).getTime()) === day)
+    const hasRealClose = sameDay.some((item) => !item.inferred && isCloseRecord(day, item))
+    const nextReal = sorted.slice(index + 1).find((item) => !item.inferred)
+    const invalid = nextReal && Number(nextReal.total) < Number(row.total)
+    if (hasRealClose || invalid) continue
+    out.push(row)
+  }
+  return out
+}
+
 function inferMissingCloses(snapshots, options = {}) {
   const cfg = { ...TIMESERIES_DEFAULTS, ...(options || {}) }
-  const raw = Array.isArray(snapshots) ? snapshots : []
+  const source = Array.isArray(snapshots) ? snapshots : []
+  const raw = pruneStaleInferred(source)
   const rows = raw
     .map((item) => ({
       t: new Date(item && item.t).getTime(),
@@ -1432,28 +1463,27 @@ function inferMissingCloses(snapshots, options = {}) {
   }
   const days = Array.from(byDay.keys()).sort()
   const latest = days[days.length - 1]
-  const closeTod = 23 * 60 + 30
 
   const dayClose = new Map()
   const inferred = []
   const pushClose = (day, total, basis) => {
-    if (!(total > 0)) return
+    const value = Math.max(0, total)
+    if (!(value > 0)) return
     const previous = dayClose.get(day)
-    if (previous !== undefined && previous >= total) return
-    dayClose.set(day, total)
+    if (previous !== undefined && previous >= value) return
+    dayClose.set(day, value)
     const when = new Date(`${day}T23:59:00`)
     if (Number.isNaN(when.getTime())) return
-    inferred.push({ t: when.toISOString(), total, inferred: true, basis })
+    inferred.push({ t: when.toISOString(), total: value, inferred: true, basis })
   }
 
-  // 已知收盘：该日最后一条在 23:30 之后
+  // 已知收盘：23:30 之后，或次日 00:00–00:29（按归日规则属于当天）
   for (const day of days) {
     const list = byDay.get(day)
-    const last = list[list.length - 1]
-    if (tsTodOf(last.t) >= closeTod) dayClose.set(day, last.total)
+    const closeRecord = list.slice().reverse().find((row) => isCloseRecord(day, row))
+    if (closeRecord) dayClose.set(day, closeRecord.total)
   }
 
-  // 尾段样本：已知收盘日，各时刻到收盘的增量
   const tailPool = []
   for (const day of days) {
     const close = dayClose.get(day)
@@ -1461,7 +1491,7 @@ function inferMissingCloses(snapshots, options = {}) {
     for (const row of byDay.get(day)) tailPool.push({ day, tod: tsTodOf(row.t), tail: close - row.total })
   }
 
-  // 第一遍：有记录但缺收盘的已完成日 → 按同时刻尾段推算
+  // 第一遍：有记录但缺收盘的已完成日
   for (let index = 0; index < days.length; index += 1) {
     const day = days[index]
     if (day === latest) continue
@@ -1477,7 +1507,6 @@ function inferMissingCloses(snapshots, options = {}) {
       const minutes = prev ? (last.t - prev.t) / 60000 : 0
       let rate = prev && minutes > 0 ? (last.total - prev.total) / minutes : 0
       if (!(rate > 0) && list.length > 1) {
-        // 最后一段没涨，退回用当天整体速率，避免整天为 0
         const first = list[0]
         const span = (last.t - first.t) / 60000
         rate = span > 0 ? (last.total - first.total) / span : 0
@@ -1485,7 +1514,12 @@ function inferMissingCloses(snapshots, options = {}) {
       tail = Math.max(0, rate) * (1440 - tod) * 0.85
       basis = 'fallback'
     }
-    pushClose(day, last.total + Math.max(0, tail), basis)
+    let candidate = last.total + Math.max(0, tail)
+    // 不得高于其后的真实记录
+    const nextReal = rows.find((row) => row.t > last.t && !row.inferred)
+    if (nextReal) candidate = Math.min(candidate, nextReal.total)
+    if (candidate <= last.total) candidate = last.total
+    if (candidate > dayClose.get(day) || dayClose.get(day) === undefined) pushClose(day, candidate, basis)
   }
 
   // 第二遍：整段缺失的日期 → 前一收盘到下一天首条记录之间按天均分

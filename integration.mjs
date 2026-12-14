@@ -271,6 +271,22 @@ check('缺收盘补全：整天缺失也能补', () => {
   return `补 ${fill.inferred.length} 天（空洞 ${gapInferred.length} 天）`
 })
 
+
+check('收盘判定：00:00 算真收盘，冲突推算被清理', () => {
+  const rows = [
+    { t: '2026-12-12T19:09:00', total: 14574000 },
+    { t: '2026-12-12T23:59:00', total: 16102000, inferred: true },
+    { t: '2026-12-13T00:00:00', total: 14867000 },
+    { t: '2026-12-13T23:59:00', total: 15823000, inferred: true },
+    { t: '2026-12-14T00:00:00', total: 15823000 },
+  ]
+  const fill = inferMissingCloses(rows)
+  assert(!fill.merged.some((row) => row.inferred), '冲突/冗余推算行没有被清理')
+  const daily = dailyFromSnapshots(fill.merged)
+  assert(daily.every((row) => row.plays > 0), '清理后出现非正日增')
+  assert(fill.inferred.length === 0, '已有真实收盘时不应再新增推算')
+  return `保留 ${fill.merged.length} 条真实记录`
+})
 const failed = results.filter((row) => !row.ok)
 for (const row of results) {
   console.log(`${row.ok ? 'PASS' : 'FAIL'}  ${row.name}${row.detail ? `  — ${row.detail}` : ''}`)
