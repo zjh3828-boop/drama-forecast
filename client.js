@@ -1514,22 +1514,23 @@ function similarity(a, b) {
   return 1 - previous[cols - 1] / Math.max(left.length, right.length)
 }
 
-// 合并快照：同一分钟覆盖，按时间排序，并拒绝让序列倒退的数据
-function mergeSnapshots(base, adds) {
+// 合并快照：同一分钟覆盖，按时间排序；默认拒绝倒退，手动修正时可放行
+function mergeSnapshots(base, adds, options = {}) {
   const minuteKey = (iso) => Math.floor(new Date(iso).getTime() / 60000)
   const map = new Map()
   for (const row of base || []) map.set(minuteKey(row.t), row)
   for (const row of adds || []) map.set(minuteKey(row.t), row)
   const sorted = Array.from(map.values()).sort((a, b) => new Date(a.t) - new Date(b.t))
-  for (let i = 1; i < sorted.length; i += 1) {
-    if (Number(sorted[i].total) < Number(sorted[i - 1].total)) {
-      return {
-        error: `序列会倒退：${fmtFullDateTime(sorted[i].t)} ${fmtPlays(sorted[i].total)} 小于前一条 ${fmtPlays(sorted[i - 1].total)}`,
+  if (!options.allowDecrease) {
+    for (let i = 1; i < sorted.length; i += 1) {
+      if (Number(sorted[i].total) < Number(sorted[i - 1].total)) {
+        return {
+          error: `序列会倒退：${fmtFullDateTime(sorted[i].t)} ${fmtPlays(sorted[i].total)} 小于前一条 ${fmtPlays(sorted[i - 1].total)}`,
+        }
       }
     }
   }
-  const trimmed = sorted
-  return { next: trimmed, dropped: 0 }
+  return { next: sorted, dropped: 0 }
 }
 
 const S = {
@@ -2313,11 +2314,7 @@ function ProjectDetail(props) {
     const total = totalWan * 1e4
     const picked = new Date(recordAt)
     const when = Number.isNaN(picked.getTime()) || Math.abs(Date.now() - picked.getTime()) < 60000 ? new Date() : picked
-    const merged = mergeSnapshots(project.snapshots, [{ t: when.toISOString(), total }])
-    if (merged.error) {
-      setPasteMsg(merged.error)
-      return
-    }
+    const merged = mergeSnapshots(project.snapshots, [{ t: when.toISOString(), total }], { allowDecrease: true })
     const filled = inferMissingCloses(merged.next)
     onChange({ snapshots: filled.merged })
     setQuickTotal('')
@@ -2331,11 +2328,7 @@ function ProjectDetail(props) {
       setPasteMsg('没识别出数字，换个写法再试。')
       return
     }
-    const merged = mergeSnapshots(project.snapshots, rows)
-    if (merged.error) {
-      setPasteMsg(merged.error)
-      return
-    }
+    const merged = mergeSnapshots(project.snapshots, rows, { allowDecrease: true })
     const filled = inferMissingCloses(merged.next)
     const next = filled.merged
     const added = next.length - project.snapshots.length

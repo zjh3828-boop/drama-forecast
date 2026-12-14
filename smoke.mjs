@@ -192,6 +192,13 @@ assert(est.final >= est.total, '30 天落点小于当前累计')
 const bad = t.mergeSnapshots([{ t: '2026-12-11T09:00:00', total: 100 }], [{ t: '2026-12-11T10:00:00', total: 50 }])
 assert(Boolean(bad.error), '倒序/倒退的数据没有被拦截')
 
+const relaxed = t.mergeSnapshots(
+  [{ t: '2026-12-11T09:00:00', total: 100 }],
+  [{ t: '2026-12-11T10:00:00', total: 50 }],
+  { allowDecrease: true },
+)
+assert(!relaxed.error && relaxed.next.length === 2, '手动修正应允许倒退写入')
+
 const many = []
 for (let i = 0; i < 1000; i += 1) many.push({ t: new Date(2026, 0, 1, 0, i).toISOString(), total: i + 1 })
 const capped = t.mergeSnapshots([], many)
