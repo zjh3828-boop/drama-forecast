@@ -1490,6 +1490,30 @@ function fmtCompact(value) {
   return String(Math.round(n))
 }
 
+// 剧名相似度：编辑距离归一化，用来容忍错别字
+function similarity(a, b) {
+  const left = String(a || '')
+  const right = String(b || '')
+  if (!left || !right) return 0
+  if (left === right) return 1
+  const rows = left.length + 1
+  const cols = right.length + 1
+  let previous = new Array(cols)
+  let current = new Array(cols)
+  for (let j = 0; j < cols; j += 1) previous[j] = j
+  for (let i = 1; i < rows; i += 1) {
+    current[0] = i
+    for (let j = 1; j < cols; j += 1) {
+      const cost = left[i - 1] === right[j - 1] ? 0 : 1
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+    }
+    const swap = previous
+    previous = current
+    current = swap
+  }
+  return 1 - previous[cols - 1] / Math.max(left.length, right.length)
+}
+
 // 合并快照：同一分钟覆盖，按时间排序，并拒绝让序列倒退的数据
 function mergeSnapshots(base, adds) {
   const minuteKey = (iso) => Math.floor(new Date(iso).getTime() / 60000)
@@ -2395,6 +2419,7 @@ function ProjectDetail(props) {
       const norm = (value) => String(value || '').replace(/[\s·:：,，.。!！?？…、（）()《》]/g, '')
       const target = norm(project.name)
       let hit = items.find((item) => norm(item.title) === target)
+      let fuzzyScore = 0
       if (!hit && target) {
         const candidates = items.filter((item) => {
           const value = norm(item.title)
@@ -2404,6 +2429,22 @@ function ProjectDetail(props) {
         else if (candidates.length > 1) {
           setPasteMsg(
             `抓到 ${candidates.length} 部名字相近的剧：${candidates.slice(0, 5).map((item) => item.title).join('、')}。把项目名写完整些再试。`,
+          )
+          return
+        }
+      }
+      if (!hit && target) {
+        // 容错：允许一个字的错别字（如「隐市并」vs「隐市井」）
+        const scored = items
+          .map((item) => ({ item, score: similarity(norm(item.title), target) }))
+          .sort((a, b) => b.score - a.score)
+        const best = scored[0]
+        if (best && best.score >= 0.8) {
+          hit = best.item
+          fuzzyScore = best.score
+        } else if (best && best.score >= 0.55) {
+          setPasteMsg(
+            `没找到「${project.name}」，最接近的是：${scored.slice(0, 3).map((entry) => `「${entry.item.title}」（${Math.round(entry.score * 100)}%）`).join('、')}。改一下项目名再试。`,
           )
           return
         }
@@ -2424,7 +2465,7 @@ function ProjectDetail(props) {
       onChange({ snapshots: filled.merged })
       const delta = previousTotal === null ? null : Number(hit.plays) - previousTotal
       setPasteMsg(
-        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}${filled.inferred.length ? `；推算补全 ${filled.inferred.length} 天收盘` : ''}`,
+        `已采集并记录 ${hit.raw || fmtPlays(hit.plays)}${delta !== null && delta > 0 ? `（较上次 +${fmtPlays(delta)}）` : ''}${fuzzyScore ? `；按相近剧名「${hit.title}」记录（${Math.round(fuzzyScore * 100)}%），建议把项目名改成一致` : ''}${filled.inferred.length ? `；推算补全 ${filled.inferred.length} 天收盘` : ''}`,
       )
       recompute(true, dailyFromSnapshots(merged.next), Number(hit.plays))
     } catch (err) {
