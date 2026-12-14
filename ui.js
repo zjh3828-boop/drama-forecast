@@ -901,7 +901,7 @@ function ProjectDetail(props) {
     setCollecting(true)
     setPasteMsg('正在从抖音抓取，约 20 秒…')
     try {
-      const res = await fetch('/api/drama-forecast/collect', { cache: 'no-store' })
+      const res = await fetch(`/api/drama-forecast/collect?name=${encodeURIComponent(project.name || '')}`, { cache: 'no-store' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       if (data && data.login === false) {
@@ -916,12 +916,14 @@ function ProjectDetail(props) {
       const items = (Array.isArray(data.items) ? data.items : []).filter(
         (item) => item && Number.isFinite(Number(item.plays)),
       )
-      const name = String(project.name || '').trim()
-      let hit = items.find((item) => item.title === name)
-      if (!hit && name) {
-        const candidates = items.filter(
-          (item) => item.title && (item.title.includes(name) || name.includes(item.title)),
-        )
+      const norm = (value) => String(value || '').replace(/[\s·:：,，.。!！?？…、（）()《》]/g, '')
+      const target = norm(project.name)
+      let hit = items.find((item) => norm(item.title) === target)
+      if (!hit && target) {
+        const candidates = items.filter((item) => {
+          const value = norm(item.title)
+          return value && (value.includes(target) || target.includes(value))
+        })
         if (candidates.length === 1) hit = candidates[0]
         else if (candidates.length > 1) {
           setPasteMsg(
@@ -931,7 +933,9 @@ function ProjectDetail(props) {
         }
       }
       if (!hit) {
-        setPasteMsg(`采集到了 ${items.length} 部剧，但没找到「${project.name}」。`)
+        setPasteMsg(
+          `采集到 ${items.length} 部剧（翻页 ${Number(data.rounds) || 1} 轮），但没找到「${project.name}」。确认收藏里有它，或把项目名改成和收藏完全一致。`,
+        )
         return
       }
       const previousTotal = project.snapshots.length ? project.snapshots[project.snapshots.length - 1].total : null
@@ -1038,7 +1042,7 @@ function ProjectDetail(props) {
                   `近 3 段平均 ${perMinute.toFixed(2)} 万 / 分钟${live.intervals.length >= 2 ? `（比上一段 ${live.accel >= 0 ? '+' : ''}${fmtPct(live.accel)}）` : ''}`)
               : null,
             h('div', { style: { fontSize: 13, marginTop: 6 } },
-              `${lastIsToday ? '今日' : fmtDateTime(live.last.t).slice(0, 5)}累计 ${fmtPlays(live.today_total)}（较前一日收盘 ${live.today >= 0 ? '+' : ''}${fmtPlays(live.today)}，已记 ${live.today_count} 次）`),
+              `${lastIsToday ? '今日' : fmtDateTime(live.last.t).slice(0, 5)}累计 ${fmtPlays(live.today_total)}（较前一日收盘 ${live.today >= 0 ? '+' : ''}${fmtPlays(live.today)}，已记 ${live.today_count || 0} 次）`),
             fused
               ? h('div', { style: { marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
                   fused.ts

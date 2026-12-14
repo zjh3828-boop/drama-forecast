@@ -161,7 +161,15 @@ export function apply(ctx) {
       web.register({
         kind: 'exact',
         path: '/api/drama-forecast/collect',
-        resource: async (request) => handle(collectPlays, request),
+        resource: async (request) => {
+          let name = ''
+          try {
+            name = new URL(request.url).searchParams.get('name') || ''
+          } catch (error) {
+            name = ''
+          }
+          return handle(() => collectPlays(name), request)
+        },
       }),
     )
     ctx.effect(() =>

@@ -59,20 +59,29 @@ const CLICK = (text) => `(() => {
 })()`
 
 const EXTRACT = `(() => {
-  const pattern = /^(?:付费)?(.+?)(\\d+(?:\\.\\d+)?)(万|亿)\\s*播放/
+  const pattern = /^(?:付费)?(.+?)([\\d,，]+(?:\\.\\d+)?)\\s*(万|亿)?\\s*播放/
   const seen = new Set()
   const out = []
   for (const el of Array.from(document.querySelectorAll('div'))) {
     if (!el.offsetParent) continue
     const t = (el.textContent || '').trim()
-    if (!t || t.length > 60) continue
-    if (t.indexOf('更新至') < 0) continue
+    if (!t || t.length > 90) continue
     const m = t.match(pattern)
     if (!m) continue
-    const title = m[1]
+    let title = (m[1] || '').trim()
+    if (title.indexOf('更新至') >= 0) title = title.split('更新至')[0].trim()
+    if (!title || title.length < 2) continue
     if (seen.has(title)) continue
+    const num = parseFloat(String(m[2]).replace(/[,，]/g, ''))
+    if (!Number.isFinite(num) || num <= 0) continue
+    let unit = m[3] || ''
+    let assumed = false
+    if (!unit) {
+      if (num < 10000) { unit = '万'; assumed = true } else { unit = '' }
+    }
+    const plays = unit === '亿' ? num * 1e8 : unit === '万' ? num * 1e4 : num
     seen.add(title)
-    out.push({ title, plays: Number(m[2]) * (m[3] === '亿' ? 1e8 : 1e4), raw: m[2] + m[3] })
+    out.push({ title, plays, raw: String(m[2]) + (m[3] || (assumed ? '万(推定)' : '')) })
   }
   return out
 })()`
@@ -325,7 +334,26 @@ async function status() {
   }
 }
 
-async function collect() {
+const SCROLL = `(() => {
+  const candidates = Array.from(document.querySelectorAll('div')).filter(
+    (el) => el.offsetParent && el.scrollHeight > el.clientHeight + 300,
+  )
+  candidates.sort((a, b) => b.scrollHeight - a.scrollHeight)
+  for (const el of candidates) {
+    const before = el.scrollTop
+    el.scrollTop = Math.min(el.scrollHeight, el.scrollTop + Math.max(400, el.clientHeight * 0.9))
+    if (el.scrollTop > before) return true
+  }
+  const doc = document.scrollingElement
+  if (doc) {
+    const before = doc.scrollTop
+    doc.scrollTop = Math.min(doc.scrollHeight, doc.scrollTop + window.innerHeight * 0.9)
+    if (doc.scrollTop > before) return true
+  }
+  return false
+})()`
+
+async function collect(targetName) {
   await ensureBrowser(false)
   if (!(await isLoggedIn())) return { ok: false, login: false, message: '还没登录抖音' }
   const cdp = await connect(state.port)
@@ -338,12 +366,40 @@ async function collect() {
     await sleep(2500)
     const clickedShort = await evaluate(cdp, CLICK('短剧'))
     await sleep(3500)
-    const items = await evaluate(cdp, EXTRACT)
+
+    const target = String(targetName || '').replace(/\s+/g, '')
+    const norm = (value) => String(value || '').replace(/\s+/g, '')
+    const seen = new Map()
+    let matched = false
+    let rounds = 0
+    for (let round = 0; round < 12; round += 1) {
+      rounds = round + 1
+      const batch = await evaluate(cdp, EXTRACT)
+      for (const item of batch || []) {
+        if (item && item.title && !seen.has(item.title)) seen.set(item.title, item)
+      }
+      if (target) {
+        matched = Array.from(seen.keys()).some((title) => {
+          const value = norm(title)
+          return value.includes(target) || target.includes(value)
+        })
+        if (matched) break
+      } else if (round === 0) {
+        break
+      }
+      const moved = await evaluate(cdp, SCROLL)
+      if (!moved) break
+      await sleep(1200)
+    }
+
+    const items = Array.from(seen.values())
     writeLastBrowser(state.browserName)
     return {
       ok: true,
       updatedAt: new Date().toISOString(),
-      items: Array.isArray(items) ? items : [],
+      items,
+      matched,
+      rounds,
       clickedCollect,
       clickedShort,
       browser: state.browserName,
