@@ -2924,16 +2924,25 @@ function DramaForecastPanel() {
   React.useEffect(() => {
     if (typeof fetch !== 'function') return undefined
     let alive = true
-    fetch('/api/drama-forecast/ping', { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => {
-        if (!alive) return
-        setHostOk(Boolean(data && data.ok))
-        if (data && data.version) setHostVersion(String(data.version))
-      })
-      .catch(() => {
-        if (alive) setHostOk(false)
-      })
+    let attempts = 0
+    const load = () => {
+      attempts += 1
+      fetch('/api/drama-forecast/ping', { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data) => {
+          if (!alive) return
+          const ok = Boolean(data && data.ok)
+          setHostOk(ok)
+          if (ok && data.version) setHostVersion(String(data.version))
+          if (!ok && attempts < 6) window.setTimeout(load, 1500)
+        })
+        .catch(() => {
+          if (!alive) return
+          if (attempts < 6) window.setTimeout(load, 1500)
+          else setHostOk(false)
+        })
+    }
+    load()
     return () => {
       alive = false
     }

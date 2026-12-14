@@ -139,8 +139,7 @@ async function handle(operation, request) {
 }
 
 export function apply(ctx) {
-  const web = ctx.get('webServer')
-  if (web) {
+  const mountRoutes = (web) => {
     ctx.effect(() =>
       web.register({
         kind: 'exact',
@@ -248,6 +247,25 @@ export function apply(ctx) {
         resource: async (request) => handle(() => readUsage(ctx), request),
       }),
     )
+  }
+
+  // webServer 可能在插件 apply 之后才就绪：就绪前每秒重试，避免每次重启 DSH 都要手动开关插件
+  const web = ctx.get('webServer')
+  if (web) {
+    mountRoutes(web)
+  } else {
+    let attempts = 0
+    const timer = setInterval(() => {
+      attempts += 1
+      const ready = ctx.get('webServer')
+      if (ready) {
+        clearInterval(timer)
+        mountRoutes(ready)
+        return
+      }
+      if (attempts >= 180) clearInterval(timer)
+    }, 1000)
+    ctx.effect(() => () => clearInterval(timer))
   }
 
   ctx.effect(() =>
