@@ -2580,6 +2580,12 @@ function ProjectDetail(props) {
   const lastInterval = live.intervals.length ? live.intervals[live.intervals.length - 1] : null
   const perMinute = Math.max(live.last_rate, 0) / 1e4
   const lastIsToday = live.last ? dataDayKey(live.last.t) === dataDayKey(Date.now()) : false
+  React.useEffect(() => {
+    if (!project.snapshots || !project.snapshots.length) return
+    const cleaned = pruneStaleInferred(project.snapshots)
+    if (cleaned.length !== project.snapshots.length) onChange({ snapshots: cleaned })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.snapshots])
   const fused = project.snapshots.length ? fuseDailyClose(project.snapshots) : null
 
   return h(
@@ -3008,6 +3014,7 @@ const dramaOpen = {
 
 function DramaSidebarAction(props) {
   const [open, setOpen] = React.useState(dramaOpen.value)
+
   React.useEffect(() => dramaOpen.subscribe(() => setOpen(dramaOpen.value)), [])
   const wide = Boolean(props && props.wide)
   return h(
@@ -3044,6 +3051,20 @@ function DramaSidebarAction(props) {
 
 function DramaOverlay() {
   const [open, setOpen] = React.useState(dramaOpen.value)
+  const [version, setVersion] = React.useState('')
+  React.useEffect(() => {
+    if (typeof fetch !== 'function') return undefined
+    let alive = true
+    fetch('/api/drama-forecast/ping', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (alive && data && data.ok && data.version) setVersion(String(data.version))
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
   React.useEffect(() => dramaOpen.subscribe(() => setOpen(dramaOpen.value)), [])
   React.useEffect(() => {
     if (!open || typeof window.addEventListener !== 'function') return undefined
@@ -3118,6 +3139,7 @@ function DramaOverlay() {
           },
           '← 关闭看板',
         ),
+        h('span', { style: { marginLeft: 'auto', fontSize: 12.5, color: 'var(--dsw-alias-label-secondary)' } }, version ? `跑量看板 v${version}` : '跑量看板'),
       ),
       h(DramaForecastPanel),
     ),
