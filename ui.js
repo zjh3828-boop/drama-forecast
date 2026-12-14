@@ -980,6 +980,12 @@ function ProjectDetail(props) {
         return
       }
       const previousTotal = project.snapshots.length ? project.snapshots[project.snapshots.length - 1].total : null
+      if (previousTotal && Number(hit.plays) >= previousTotal * 100) {
+        setPasteMsg(
+          `采到 ${hit.raw || fmtPlays(hit.plays)}，比上次的 ${fmtPlays(previousTotal)} 大 100 倍以上，基本是单位问题，先不记录。`,
+        )
+        return
+      }
       const merged = mergeSnapshots(project.snapshots, [{ t: new Date().toISOString(), total: Number(hit.plays) }])
       if (merged.error) {
         const lastTotal = project.snapshots.length ? project.snapshots[project.snapshots.length - 1].total : 0
