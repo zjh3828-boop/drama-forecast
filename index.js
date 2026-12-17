@@ -162,12 +162,16 @@ export function apply(ctx) {
         path: '/api/drama-forecast/collect',
         resource: async (request) => {
           let name = ''
+          let mode = 'favorites'
           try {
-            name = new URL(request.url).searchParams.get('name') || ''
+            const params = new URL(request.url).searchParams
+            name = params.get('name') || ''
+            mode = params.get('mode') === 'search' ? 'search' : 'favorites'
           } catch (error) {
             name = ''
+            mode = 'favorites'
           }
-          return handle(() => collectPlays(name), request)
+          return handle(() => collectPlays(name, { mode }), request)
         },
       }),
     )

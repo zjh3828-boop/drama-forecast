@@ -5,6 +5,23 @@
 const PROJECTS_KEY = 'drama-forecast/projects/v1'
 const HISTORY_KEY = 'drama-forecast/history/v5'
 const LEGACY_SERIES_KEY = 'drama-forecast/series/v1'
+const COLLECT_MODE_KEY = 'drama-forecast/collect-mode/v1'
+
+function loadCollectMode() {
+  try {
+    return window.localStorage.getItem(COLLECT_MODE_KEY) === 'search' ? 'search' : 'favorites'
+  } catch (error) {
+    return 'favorites'
+  }
+}
+
+function saveCollectMode(mode) {
+  try {
+    window.localStorage.setItem(COLLECT_MODE_KEY, mode === 'search' ? 'search' : 'favorites')
+  } catch (error) {
+    /* ignore */
+  }
+}
 const CATEGORY_PRESETS = ['在更', '已完结', '储备', '未分类']
 
 function fmtCompact(value) {
@@ -727,6 +744,14 @@ function ProjectDetail(props) {
   const [recordedAt, setRecordedAt] = React.useState('')
   const [history, setHistory] = React.useState(() => loadHistory())
   const [collecting, setCollecting] = React.useState(false)
+  const [collectMode, setCollectMode] = React.useState(() => loadCollectMode())
+  function changeCollectMode(mode) {
+    setCollectMode(mode)
+    saveCollectMode(mode)
+  }
+  const modeBase = { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 999, padding: '4px 12px', fontSize: 12.5, cursor: 'pointer' }
+  const modeOn = { ...modeBase, background: 'var(--dsw-alias-brand-primary)', color: 'var(--dsw-alias-label-primary-inverted, #ffffff)' }
+  const modeOff = { ...modeBase, background: 'transparent', color: 'var(--dsw-alias-label-secondary)' }
   const [loginMsg, setLoginMsg] = React.useState('')
   const [loginStage, setLoginStage] = React.useState('idle')
   const [zoom, setZoom] = React.useState(24)
@@ -916,14 +941,25 @@ function ProjectDetail(props) {
   async function collectNow() {
     if (collecting) return
     setCollecting(true)
-    setPasteMsg('正在从抖音抓取，约 20 秒…')
+    setPasteMsg(
+      collectMode === 'search'
+        ? `正在抖音里搜索「#${String(project.name || '').replace(/^#+/, '')}」…（约 20~40 秒；如弹出滑块验证，请在浏览器窗口完成）`
+        : '正在从抖音抓取，约 20 秒…',
+    )
     try {
-      const res = await fetch(`/api/drama-forecast/collect?name=${encodeURIComponent(project.name || '')}`, { cache: 'no-store' })
+      const res = await fetch(
+        `/api/drama-forecast/collect?name=${encodeURIComponent(project.name || '')}&mode=${collectMode === 'search' ? 'search' : 'favorites'}`,
+        { cache: 'no-store' },
+      )
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       if (data && data.login === false) {
         setPasteMsg('还没登录抖音，正在获取二维码…')
         await startLogin()
+        return
+      }
+      if (data && data.needVerify) {
+        setPasteMsg('抖音弹出了滑块验证：请在浏览器窗口完成，然后点「从抖音抓取并记录」再试一次。')
         return
       }
       if (!data || !data.ok) {
@@ -968,7 +1004,9 @@ function ProjectDetail(props) {
       }
       if (!hit) {
         setPasteMsg(
-          `采集到 ${items.length} 部剧（翻页 ${Number(data.rounds) || 1} 轮），但没找到「${project.name}」。确认收藏里有它，或把项目名改成和收藏完全一致。`,
+          collectMode === 'search'
+            ? `搜索了 ${Number(data.tried) || 0} 条视频，没找到与「${project.name}」匹配的短剧卡${Array.isArray(data.triedTitles) && data.triedTitles.length ? `（看到：${data.triedTitles.slice(0, 3).join('、')}）` : ''}。请确认剧名和抖音上一致（可以试试把项目名改成抖音里的完整剧名）。`
+            : `采集到 ${items.length} 部剧（翻页 ${Number(data.rounds) || 1} 轮），但没找到「${project.name}」。确认收藏里有它，或把项目名改成和收藏完全一致。`,
         )
         return
       }
@@ -1192,8 +1230,14 @@ function ProjectDetail(props) {
 
       h('div', { style: { ...S.row, marginTop: 12 } },
         h('button', { style: S.ghost, onClick: () => setShowPaste(!showPaste), type: 'button' }, showPaste ? '收起批量粘贴' : '批量粘贴多天'),
-        h('button', { style: S.primary, onClick: collectNow, disabled: collecting, type: 'button' }, collecting ? '抓取中…' : '从抖音抓取并记录'),
+        h('button', { style: S.primary, onClick: collectNow, disabled: collecting, type: 'button' }, collecting ? '抓取中…' : (collectMode === 'search' ? '搜索并记录' : '从抖音抓取并记录')),
         h('button', { style: S.ghost, onClick: startLogin, type: 'button' }, '登录抖音'),
+      ),
+      h('div', { style: { ...S.row, marginTop: 8, gap: 6 } },
+        h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '采集方式'),
+        h('button', { style: collectMode === 'favorites' ? modeOn : modeOff, onClick: () => changeCollectMode('favorites'), type: 'button', 'aria-pressed': collectMode === 'favorites' }, '收藏列表'),
+        h('button', { style: collectMode === 'search' ? modeOn : modeOff, onClick: () => changeCollectMode('search'), type: 'button', 'aria-pressed': collectMode === 'search' }, '站内搜索'),
+        h('span', { style: { ...S.hint, marginTop: 0 } }, collectMode === 'search' ? '按剧名 #话题 搜索 → 短剧卡 → 播放量（可能弹滑块验证）' : '从「收藏 → 短剧」里找同名剧'),
       ),
       showPaste
         ? h('div', { style: { marginTop: 8 } },

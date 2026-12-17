@@ -1,28 +1,28 @@
 {
-  "version": "0.11.0",
+  "version": "0.12.0",
   "dsh": "0.3.0-rc.3",
   "releasedAt": "2026-12-17",
-  "notes": "适配 DSH 0.3.0-rc.3：声明 engines.dsh，React 19 客户端校验",
+  "notes": "新增站内搜索采集方式（可切换），滑块验证时显示浏览器窗口",
   "files": {
-    "index.js": "a1f1c29390ea4925aa7b42b5572a3f92b7fa3318bf918b59e6d8d3d65e9eca8d",
-    "browser.mjs": "26c1688f613ef9a043235f4e8144f4ef50c1ac6dab5fb13950b5c11e4c5d56bf",
+    "index.js": "364b463dcadebd70026ffeda21f3d4bc14db6bdfceac11be800255601f330ed4",
+    "browser.mjs": "390c8ae51ecbca7a829d29288ebf64e541605f82aedf4e77b8e5bd232d3e729b",
     "usage.mjs": "6adeda147eb8f9fb023a3047b3105c6e24eb38c431898554f85e79e965179fc3",
     "export.mjs": "4666bab31fb97dc40ffeb0bd1eff7cbfaf7d5eae1dd2eef864cb33532119a173",
     "model.mjs": "18b4191a1ec1b511fbab2a3bbd2396eb1d1006e5f8dd7b52489de4df5ce3ffc8",
-    "ui.js": "e221de24c4e71eea30d7dcf31d8d435d5e2c8bbce7dc5322c8a3cd044e98ae05",
-    "client.js": "b433aebbf0630df421b10ed4709b3432952cfa4414b1bc9906e33c38f8c20e0d",
+    "ui.js": "e882b49bed89772e7beb1109b5233baf32a70e6ff4173582406061705e4b21ff",
+    "client.js": "407344db9b4e9f07f84e4e50351dc8b3d5a3294041c812b231322c28f3583b4d",
     "build-client.mjs": "f47693d88c474b607ff3130485a2860b792e7de93ed811d82db7b740578bc922",
     "smoke.mjs": "fe262f0d1d43c9d82e7b33dbd9dfda4d2dac231bb99db3fafc9c24ee44e0cf5a",
     "integration.mjs": "8e7616a03869256cd3ea5c530e96f587fff85ea35b002d5f4476bceb5068d886",
     "privacy.mjs": "dd60c1aa365f278bb116cc6abcecb7d666461fc59c5c17011984e25c63244d0a",
     "release.mjs": "6af057507ffcdd8837651908c38debebf750954b4e2815192f60c50c4b804557",
-    "package.json": "4d30ba30407647f6b8b5395360652dce7e2bf3450f82716fd87cf1289c7f9442",
+    "package.json": "84e24a0fbe282b839c2115512da40fd949e430bc87e16c2c81faea3d7307b8c9",
     "cordis.patch.yml": "90b921f1229c23b319bbb1049e632f517f976e28612e967b06b0766f2097ff57",
     "icon.svg": "b7cd82717aa1d1d29c9a87b32d2386483a46c2df53edfd5272201c2a6b85375c",
     "LICENSE": "be0afcf2e6ff52b41c860285c8de6f8da291d60d0696e9489d4580ae62c10362",
     "DISCLAIMER.md": "f6051c8c01135acc9284a46bc821c971c293da319ce0215becc4bffec2b9ef73",
     "locale/en.json": "75ef9ca97f8d512b67c78908e6f0edab77d24e76daef26852120d7d46a07af6a",
     "locale/zh.json": "ac7cb6f0f02e5612ed6799910e95b5bdcbea82a00ed1c89770854875ae0d96d0",
-    "README.md": "de9f1900cfffbbdc98e0948835eb8899289ccbcbb6bb1f764269ab618eb33c90"
+    "README.md": "8ce6292d1c8b0461a8dde83b66421cdea75ce1cbb6fe4b55526e75c4d9cb9090"
   }
 }

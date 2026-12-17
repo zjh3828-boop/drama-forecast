@@ -349,7 +349,7 @@ const SCROLL = `(() => {
   return false
 })()`
 
-async function collect(targetName) {
+async function collectFavorites(targetName) {
   await ensureBrowser(false)
   if (!(await isLoggedIn())) return { ok: false, login: false, message: '还没登录抖音' }
   const cdp = await connect(state.port)
@@ -405,4 +405,303 @@ async function collect(targetName) {
   }
 }
 
-export { openLogin, status, collect }
+// ── 站内搜索采集（可选模式）────────────────────────────────────
+// 流程：搜索 #剧名 → 点开一条视频 → 弹层左下角「短剧 · 剧名 | 更新至第N集」→
+// 右侧短剧卡读取「178.6万次播放·更新至第80集」。搜索可能弹滑块验证，此时把窗口
+// 显示出来等用户手动完成后继续。
+
+function normDrama(value) {
+  return String(value || '').replace(/[\s·:：,，.。!！?？…、（）()《》#[\]]/g, '')
+}
+
+function levenshtein(a, b) {
+  if (a === b) return 0
+  const m = a.length
+  const n = b.length
+  if (!m) return n
+  if (!n) return m
+  const row = new Array(n + 1)
+  for (let j = 0; j <= n; j += 1) row[j] = j
+  for (let i = 1; i <= m; i += 1) {
+    let diag = row[0]
+    row[0] = i
+    for (let j = 1; j <= n; j += 1) {
+      const temp = row[j]
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1))
+      diag = temp
+    }
+  }
+  return row[n]
+}
+
+function sameDrama(a, b) {
+  const x = normDrama(a)
+  const y = normDrama(b)
+  if (!x || !y) return false
+  if (x === y) return true
+  if (x.includes(y) || y.includes(x)) return true
+  return 1 - levenshtein(x, y) / Math.max(x.length, y.length) >= 0.8
+}
+
+async function clickPoint(cdp, x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+}
+
+async function readSearchState(cdp) {
+  const raw = await evaluate(
+    cdp,
+    `JSON.stringify((() => {
+      const cards = document.querySelectorAll('[id^="waterfall_item_"]').length
+      const text = document.body.innerText || ''
+      return { cards, captcha: /请完成下列验证/.test(text) }
+    })())`,
+  )
+  try {
+    return JSON.parse(raw)
+  } catch (error) {
+    return { cards: 0, captcha: false }
+  }
+}
+
+async function collectBySearch(targetName) {
+  const name = String(targetName || '').trim()
+  if (!name) return { ok: false, message: '项目名是空的，没法搜索' }
+  await ensureBrowser(false)
+  if (!(await isLoggedIn())) return { ok: false, login: false, message: '还没登录抖音' }
+  const cdp = await connect(state.port)
+  try {
+    await cdp.send('Network.enable', {})
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+    const keyword = '#' + name.replace(/^#+/, '')
+    const searchUrl = `https://www.douyin.com/search/${encodeURIComponent(keyword)}?type=general`
+    await cdp.send('Page.navigate', { url: searchUrl })
+    await sleep(2500)
+
+    let snap = { cards: 0, captcha: false }
+    const firstDeadline = Date.now() + 20000
+    while (Date.now() < firstDeadline) {
+      snap = await readSearchState(cdp)
+      if (snap.cards > 0 || snap.captcha) break
+      await sleep(1200)
+    }
+
+    let neededVerify = false
+    if (snap.captcha) {
+      neededVerify = true
+      await setPosition(true)
+      const started = Date.now()
+      let solved = false
+      while (Date.now() - started < 150000) {
+        await sleep(1500)
+        const now = await readSearchState(cdp)
+        if (now.cards > 0) {
+          solved = true
+          break
+        }
+      }
+      await setPosition(false)
+      if (!solved) {
+        return {
+          ok: false,
+          mode: 'search',
+          needVerify: true,
+          message: '抖音弹出了滑块验证，请在浏览器窗口完成，然后再点一次抓取',
+        }
+      }
+      snap = await readSearchState(cdp)
+    }
+
+    if (!snap.cards) {
+      return { ok: true, mode: 'search', items: [], matched: false, rounds: 0, tried: 0, message: '没有搜到结果' }
+    }
+
+    const rawCandidates = await evaluate(
+      cdp,
+      `JSON.stringify(Array.from(document.querySelectorAll('[id^="waterfall_item_"]')).map((el) => ({
+        id: el.id.replace('waterfall_item_', ''),
+        text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 100),
+      })).filter((item) => /^[0-9]+$/.test(item.id) && !/^相关搜索/.test(item.text)).slice(0, 8))`,
+    )
+    let candidates = []
+    try {
+      candidates = JSON.parse(rawCandidates) || []
+    } catch (error) {
+      candidates = []
+    }
+
+    const items = []
+    const triedTitles = []
+    let tried = 0
+    let matched = false
+    for (const candidate of candidates) {
+      tried += 1
+      matched = false
+      const rectRaw = await evaluate(
+        cdp,
+        `JSON.stringify((() => {
+          const el = document.getElementById(${JSON.stringify('waterfall_item_')} + ${JSON.stringify(candidate.id)})
+          if (!el) return null
+          el.scrollIntoView({ block: 'center' })
+          const r = el.getBoundingClientRect()
+          return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + Math.min(120, r.height / 2)) }
+        })())`,
+      )
+      let rect = null
+      try {
+        rect = JSON.parse(rectRaw)
+      } catch (error) {
+        rect = null
+      }
+      if (!rect) continue
+      await sleep(400)
+      await clickPoint(cdp, rect.x, rect.y)
+
+      let opened = false
+      for (let i = 0; i < 14; i += 1) {
+        await sleep(700)
+        const href = String(await evaluate(cdp, 'location.href'))
+        if (href.indexOf('modal_id=') >= 0) {
+          opened = true
+          break
+        }
+      }
+      if (!opened) continue
+      await sleep(1500)
+
+      await evaluate(
+        cdp,
+        `(() => {
+          for (const el of document.querySelectorAll('button,div,span')) {
+            if (!el.offsetParent) continue
+            if ((el.textContent || '').trim() === '我知道了') { (el.closest('button') || el).click(); return true }
+          }
+          return false
+        })()`,
+      )
+
+      const chipRaw = await evaluate(
+        cdp,
+        `JSON.stringify((() => {
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          let node
+          while ((node = walker.nextNode())) {
+            const value = (node.textContent || '').trim()
+            if (value.indexOf('更新至第') < 0) continue
+            let el = node.parentElement
+            for (let i = 0; i < 5 && el; i += 1, el = el.parentElement) {
+              const rect = el.getBoundingClientRect()
+              if (rect.width > 100 && rect.width < 600 && rect.height < 70 && (el.textContent || '').indexOf('短剧') >= 0) {
+                return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
+              }
+            }
+          }
+          return null
+        })())`,
+      )
+      let chip = null
+      try {
+        chip = JSON.parse(chipRaw)
+      } catch (error) {
+        chip = null
+      }
+
+      if (chip) {
+        await clickPoint(cdp, chip.x, chip.y)
+        let detailRaw = null
+        for (let i = 0; i < 14; i += 1) {
+          await sleep(700)
+          detailRaw = await evaluate(
+            cdp,
+            `JSON.stringify((() => {
+              const nodes = document.querySelectorAll('p,div,span')
+              for (const node of nodes) {
+                if (node.offsetParent === null) continue
+                const value = (node.textContent || '').trim()
+                if (!/^[0-9][0-9,.]*\\s*(万|亿)?\\s*次播放/.test(value) || value.length > 40) continue
+                let box = node.parentElement
+                for (let i = 0; i < 4 && box; i += 1) {
+                  const heading = box.querySelector ? box.querySelector('h4,h3') : null
+                  const titleText = heading ? (heading.textContent || '') : ''
+                  if (titleText.indexOf('短剧') >= 0) {
+                    return { play: value, title: titleText.replace(/^\\s*短剧\\s*[·•]\\s*/, '').trim() }
+                  }
+                  box = box.parentElement
+                }
+                return { play: value, title: '' }
+              }
+              return null
+            })())`,
+          )
+          if (detailRaw && detailRaw !== 'null') break
+          detailRaw = null
+        }
+        if (detailRaw) {
+          let detail = null
+          try {
+            detail = JSON.parse(detailRaw)
+          } catch (error) {
+            detail = null
+          }
+          if (detail && detail.play) {
+            const m = String(detail.play).match(/^([0-9][0-9,]*(?:\.[0-9]+)?)\s*(万|亿)?\s*次播放/)
+            if (m) {
+              const num = parseFloat(m[1].replace(/,/g, ''))
+              const unit = m[2] || ''
+              const plays = unit === '亿' ? num * 1e8 : unit === '万' ? num * 1e4 : num
+              const title = detail.title || ''
+              if (Number.isFinite(plays) && plays > 0 && title) {
+                triedTitles.push(title)
+                if (sameDrama(title, name)) {
+                  items.push({ title, plays, raw: String(m[1]).replace(/,/g, '') + unit, episodes: '', via: 'search' })
+                  matched = true
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (matched) break
+
+      // 关闭弹层，试下一条
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+      await sleep(1500)
+      const hrefNow = String(await evaluate(cdp, 'location.href'))
+      if (hrefNow.indexOf('modal_id=') >= 0) {
+        await evaluate(cdp, 'history.back()')
+        await sleep(2000)
+      }
+      // 回到搜索页（可能被导航走）。若当前不在搜索页则重新导航
+      const hrefAfter = String(await evaluate(cdp, 'location.href'))
+      if (hrefAfter.indexOf('/search/') < 0) {
+        await cdp.send('Page.navigate', { url: searchUrl })
+        await sleep(4000)
+      }
+    }
+
+    writeLastBrowser(state.browserName)
+    return {
+      ok: true,
+      mode: 'search',
+      updatedAt: new Date().toISOString(),
+      items,
+      matched,
+      rounds: tried,
+      tried: triedTitles,
+      neededVerify,
+      browser: state.browserName,
+    }
+  } finally {
+    cdp.close()
+  }
+}
+
+async function collect(targetName, options = {}) {
+  const mode = options && options.mode === 'search' ? 'search' : 'favorites'
+  if (mode === 'search') return collectBySearch(targetName)
+  return collectFavorites(targetName)
+}
+
+export { openLogin, status, collect, collectBySearch, collectFavorites }

@@ -34,6 +34,15 @@
 
 浏览器配置目录：`%USERPROFILE%\.dsh\drama-forecast-browser\<chrome|edge>\`，登录态持久化。`last-browser.json` 记录上次用的浏览器，避免来回切换。
 
+### 采集方式（可切换）
+
+面板的「采集方式」有两种，选择存在 localStorage `drama-forecast/collect-mode/v1`，默认 `favorites`：
+
+- `favorites`：抖音个人页 → 收藏 → 短剧 → 翻页读取所有剧卡 → 按剧名匹配。
+- `search`：项目名加 `#` 搜索 → 点开搜索结果里的视频 → 弹层左下角「短剧 · 剧名」入口 → 右侧短剧卡读「X万次播放」→ 按剧名相似度匹配。搜索可能弹滑块验证：把浏览器窗口显示出来，等用户完成后继续（最长约 150 秒），超时返回 `needVerify`。
+
+路由：`GET /api/drama-forecast/collect?name=<剧名>&mode=favorites|search`。
+
 ## 数据模型
 
 - 项目：`{ id, name, category, platform, genre, episodes, snapshots }`
@@ -45,6 +54,7 @@
 
 | 插件版本 | 对应 DSH | 日期 | 主要变化 |
 | --- | --- | --- | --- |
+| 0.12.0 | 0.3.0-rc.3 | 2026-12-17 | 新增站内搜索采集方式（收藏列表 / 站内搜索 可切换） |
 | 0.11.0 | 0.3.0-rc.3 | 2026-12-17 | 适配 DSH 0.3.0-rc.3：声明 engines.dsh，React 19 客户端校验 |
 | 0.10.2 | 0.2.2-rc.5 | 2026-12-14 | 启动时等待后台服务就绪，重启 DSH 不再需要手动开关插件 |
 | 0.2.0 | 0.2.2-rc.5 | 2026-12-12 | 浏览器托管、扫码登录、00:30 日切、双曲线趋势、当日收盘预测、Host 自检 |
