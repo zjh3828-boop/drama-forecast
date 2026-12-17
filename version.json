@@ -1,8 +1,8 @@
 {
-  "version": "0.10.2",
-  "dsh": "0.2.2-rc.5",
-  "releasedAt": "2026-12-14",
-  "notes": "webServer 就绪前自动重试挂载路由，重启 DSH 不再需要手动开关插件",
+  "version": "0.11.0",
+  "dsh": "0.3.0-rc.3",
+  "releasedAt": "2026-12-17",
+  "notes": "适配 DSH 0.3.0-rc.3：声明 engines.dsh，React 19 客户端校验",
   "files": {
     "index.js": "a1f1c29390ea4925aa7b42b5572a3f92b7fa3318bf918b59e6d8d3d65e9eca8d",
     "browser.mjs": "26c1688f613ef9a043235f4e8144f4ef50c1ac6dab5fb13950b5c11e4c5d56bf",
@@ -16,13 +16,13 @@
     "integration.mjs": "8e7616a03869256cd3ea5c530e96f587fff85ea35b002d5f4476bceb5068d886",
     "privacy.mjs": "dd60c1aa365f278bb116cc6abcecb7d666461fc59c5c17011984e25c63244d0a",
     "release.mjs": "6af057507ffcdd8837651908c38debebf750954b4e2815192f60c50c4b804557",
-    "package.json": "c4ecd910e4315ad634170dc403d70ddafaf9cc816faa147fd245409168445945",
+    "package.json": "4d30ba30407647f6b8b5395360652dce7e2bf3450f82716fd87cf1289c7f9442",
     "cordis.patch.yml": "90b921f1229c23b319bbb1049e632f517f976e28612e967b06b0766f2097ff57",
     "icon.svg": "b7cd82717aa1d1d29c9a87b32d2386483a46c2df53edfd5272201c2a6b85375c",
     "LICENSE": "be0afcf2e6ff52b41c860285c8de6f8da291d60d0696e9489d4580ae62c10362",
     "DISCLAIMER.md": "f6051c8c01135acc9284a46bc821c971c293da319ce0215becc4bffec2b9ef73",
     "locale/en.json": "75ef9ca97f8d512b67c78908e6f0edab77d24e76daef26852120d7d46a07af6a",
     "locale/zh.json": "ac7cb6f0f02e5612ed6799910e95b5bdcbea82a00ed1c89770854875ae0d96d0",
-    "README.md": "57d9c4479e8e503e2ef4ac55030039ecec2bce0a6358ec52fd7902d27b3efe81"
+    "README.md": "de9f1900cfffbbdc98e0948835eb8899289ccbcbb6bb1f764269ab618eb33c90"
   }
 }

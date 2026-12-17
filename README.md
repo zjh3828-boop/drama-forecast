@@ -45,10 +45,14 @@
 
 | 插件版本 | 对应 DSH | 日期 | 主要变化 |
 | --- | --- | --- | --- |
+| 0.11.0 | 0.3.0-rc.3 | 2026-12-17 | 适配 DSH 0.3.0-rc.3：声明 engines.dsh，React 19 客户端校验 |
+| 0.10.2 | 0.2.2-rc.5 | 2026-12-14 | 启动时等待后台服务就绪，重启 DSH 不再需要手动开关插件 |
 | 0.2.0 | 0.2.2-rc.5 | 2026-12-12 | 浏览器托管、扫码登录、00:30 日切、双曲线趋势、当日收盘预测、Host 自检 |
 | 0.1.0 | 0.2.2-rc.5 | 2026-12-11 | 首个可用版本 |
 
-插件与 DSH 的 Host API 绑定；DSH 跨大版本升级后先在设置里确认插件是否仍为 active。
+插件与 DSH 的 Host API 绑定；`package.json` 的 `engines.dsh` 声明了兼容范围（当前 `^0.3.0-rc.3`），DSH 大版本升级后先在设置里确认插件是否仍为 active。
+
+DSH 0.3 起内置「聊天」模式只提供网页搜索/抓取工具；`drama_forecast` 工具需要标准模式会话。面板本身不受影响。
 
 ## 发版
 
@@ -60,7 +64,7 @@
 
 ```powershell
 $env:ELECTRON_RUN_AS_NODE='1'
-& "<DSH 安装目录>\DeepSeek Harness.exe" release.mjs --dsh 0.2.2-rc.5 --notes "本次更新说明"
+& "<DSH 安装目录>\DeepSeek Harness.exe" release.mjs --dsh 0.3.0-rc.3 --notes "本次更新说明"
 ```
 
 ## 开发
