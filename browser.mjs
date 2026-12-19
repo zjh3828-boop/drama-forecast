@@ -143,6 +143,14 @@ async function evaluate(cdp, expression) {
   return res.result.value
 }
 
+async function safeEval(cdp, expression) {
+  try {
+    return await evaluate(cdp, expression)
+  } catch (error) {
+    return null
+  }
+}
+
 async function launch(visible, prefer) {
   const preferKey = prefer || readLastBrowser()
   const candidates = preferKey
@@ -356,12 +364,26 @@ async function collectFavorites(targetName) {
   try {
     await cdp.send('Network.enable', {})
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+    // 多标签页时后台页会被节流渲染/计时器 → 先把工作页切到前台
+    await cdp.send('Page.bringToFront').catch(() => {})
     await cdp.send('Page.navigate', { url: `https://www.douyin.com/user/self?dsh_ts=${Date.now()}` })
-    await sleep(6500)
-    const clickedCollect = await evaluate(cdp, CLICK('收藏'))
+    // 等页面真正渲染出来（最多 20 秒）
+    for (let i = 0; i < 25; i += 1) {
+      await sleep(800)
+      const ready = await safeEval(cdp, `document.readyState === 'complete' && !!document.body && (document.body.innerText || '').length > 200`)
+      if (ready) break
+    }
+    await sleep(600)
+    const clickedCollect = await safeEval(cdp, CLICK('收藏'))
     await sleep(2500)
-    const clickedShort = await evaluate(cdp, CLICK('短剧'))
-    await sleep(3500)
+    const clickedShort = await safeEval(cdp, CLICK('短剧'))
+    // 等短剧列表出现（EXTRACT 能读到条目），最多 20 秒
+    for (let i = 0; i < 25; i += 1) {
+      await sleep(800)
+      const probe = await safeEval(cdp, EXTRACT)
+      if (Array.isArray(probe) && probe.length > 0) break
+      if (i === 8) await safeEval(cdp, CLICK('短剧'))
+    }
 
     const target = String(targetName || '').replace(/\s+/g, '')
     const norm = (value) => String(value || '').replace(/\s+/g, '')
@@ -370,7 +392,7 @@ async function collectFavorites(targetName) {
     let rounds = 0
     for (let round = 0; round < 12; round += 1) {
       rounds = round + 1
-      const batch = await evaluate(cdp, EXTRACT)
+      const batch = await safeEval(cdp, EXTRACT)
       for (const item of batch || []) {
         if (item && item.title && !seen.has(item.title)) seen.set(item.title, item)
       }
@@ -383,7 +405,7 @@ async function collectFavorites(targetName) {
       } else if (round === 0) {
         break
       }
-      const moved = await evaluate(cdp, SCROLL)
+      const moved = await safeEval(cdp, SCROLL)
       if (!moved) break
       await sleep(1200)
     }
@@ -449,17 +471,18 @@ async function clickPoint(cdp, x, y) {
 }
 
 async function readSearchState(cdp) {
-  const raw = await evaluate(
-    cdp,
-    `JSON.stringify((() => {
-      const cards = document.querySelectorAll('[id^="waterfall_item_"]').length
-      const text = document.body.innerText || ''
-      return { cards, captcha: /请完成下列验证/.test(text) }
-    })())`,
-  )
   try {
+    const raw = await evaluate(
+      cdp,
+      `JSON.stringify((() => {
+        const cards = document.querySelectorAll('[id^="waterfall_item_"]').length
+        const text = (document.body && document.body.innerText) || ''
+        return { cards, captcha: /请完成下列验证/.test(text) }
+      })())`,
+    )
     return JSON.parse(raw)
   } catch (error) {
+    // 页面加载中 document.body 可能还不存在，等下一轮再探测
     return { cards: 0, captcha: false }
   }
 }
@@ -473,6 +496,7 @@ async function collectBySearch(targetName) {
   try {
     await cdp.send('Network.enable', {})
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+    await cdp.send('Page.bringToFront').catch(() => {})
     const keyword = '#' + name.replace(/^#+/, '')
     const searchUrl = `https://www.douyin.com/search/${encodeURIComponent(keyword)}?type=general`
     await cdp.send('Page.navigate', { url: searchUrl })
@@ -516,7 +540,7 @@ async function collectBySearch(targetName) {
       return { ok: true, mode: 'search', items: [], matched: false, rounds: 0, tried: 0, message: '没有搜到结果' }
     }
 
-    const rawCandidates = await evaluate(
+    const rawCandidates = await safeEval(
       cdp,
       `JSON.stringify(Array.from(document.querySelectorAll('[id^="waterfall_item_"]')).map((el) => ({
         id: el.id.replace('waterfall_item_', ''),
@@ -537,7 +561,7 @@ async function collectBySearch(targetName) {
     for (const candidate of candidates) {
       tried += 1
       matched = false
-      const rectRaw = await evaluate(
+      const rectRaw = await safeEval(
         cdp,
         `JSON.stringify((() => {
           const el = document.getElementById(${JSON.stringify('waterfall_item_')} + ${JSON.stringify(candidate.id)})
@@ -560,7 +584,7 @@ async function collectBySearch(targetName) {
       let opened = false
       for (let i = 0; i < 14; i += 1) {
         await sleep(700)
-        const href = String(await evaluate(cdp, 'location.href'))
+        const href = String(await safeEval(cdp, 'location.href'))
         if (href.indexOf('modal_id=') >= 0) {
           opened = true
           break
@@ -569,7 +593,7 @@ async function collectBySearch(targetName) {
       if (!opened) continue
       await sleep(1500)
 
-      await evaluate(
+      await safeEval(
         cdp,
         `(() => {
           for (const el of document.querySelectorAll('button,div,span')) {
@@ -580,10 +604,10 @@ async function collectBySearch(targetName) {
         })()`,
       )
 
-      const chipRaw = await evaluate(
+      const chipRaw = await safeEval(
         cdp,
         `JSON.stringify((() => {
-          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT)
           let node
           while ((node = walker.nextNode())) {
             const value = (node.textContent || '').trim()
@@ -611,7 +635,7 @@ async function collectBySearch(targetName) {
         let detailRaw = null
         for (let i = 0; i < 14; i += 1) {
           await sleep(700)
-          detailRaw = await evaluate(
+          detailRaw = await safeEval(
             cdp,
             `JSON.stringify((() => {
               const nodes = document.querySelectorAll('p,div,span')
@@ -668,13 +692,13 @@ async function collectBySearch(targetName) {
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
       await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
       await sleep(1500)
-      const hrefNow = String(await evaluate(cdp, 'location.href'))
+      const hrefNow = String(await safeEval(cdp, 'location.href'))
       if (hrefNow.indexOf('modal_id=') >= 0) {
-        await evaluate(cdp, 'history.back()')
+        await safeEval(cdp, 'history.back()')
         await sleep(2000)
       }
       // 回到搜索页（可能被导航走）。若当前不在搜索页则重新导航
-      const hrefAfter = String(await evaluate(cdp, 'location.href'))
+      const hrefAfter = String(await safeEval(cdp, 'location.href'))
       if (hrefAfter.indexOf('/search/') < 0) {
         await cdp.send('Page.navigate', { url: searchUrl })
         await sleep(4000)
