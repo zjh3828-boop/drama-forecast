@@ -1500,7 +1500,22 @@ export function inferMissingCloses(snapshots, options = {}) {
     let candidate = last.total + Math.max(0, tail)
     // 不得高于其后的真实记录
     const nextReal = rows.find((row) => row.t > last.t && !row.inferred)
-    if (nextReal) candidate = Math.min(candidate, nextReal.total)
+    if (nextReal) {
+      if (candidate >= nextReal.total && nextReal.total > last.total) {
+        // 尾段估计会把下一天已经发生的增长全部吃进来（下一天日增变 0）。
+        // 改为按时间比例分摊：从最后一条到当天数据日结束(次日 00:30)算昨天剩余，
+        // 从数据日结束到这条真实记录算下一天已过的时间。
+        const parts = day.split('-').map(Number)
+        const boundary = new Date(parts[0], parts[1] - 1, parts[2] + 1, 0, 30, 0, 0).getTime()
+        const remainMinutes = Math.max(0, (boundary - last.t) / 60000)
+        const elapsedAfter = Math.max(0, (nextReal.t - boundary) / 60000)
+        const totalSpan = remainMinutes + elapsedAfter
+        const share = totalSpan > 0 ? remainMinutes / totalSpan : 0.5
+        candidate = last.total + (nextReal.total - last.total) * share
+        basis = 'time-split'
+      }
+      candidate = Math.min(candidate, nextReal.total)
+    }
     if (candidate <= last.total) candidate = last.total
     if (candidate > dayClose.get(day) || dayClose.get(day) === undefined) pushClose(day, candidate, basis)
   }

@@ -287,6 +287,24 @@ check('收盘判定：00:00 算真收盘，冲突推算被清理', () => {
   assert(fill.inferred.length === 0, '已有真实收盘时不应再新增推算')
   return `保留 ${fill.merged.length} 条真实记录`
 })
+
+check('尾段估计过大时按时间分摊，不吞掉次日增长', () => {
+  const rows = [
+    { t: '2026-12-20T20:00:00', total: 900000 },
+    { t: '2026-12-20T23:59:00', total: 1250000 },
+    { t: '2026-12-21T20:00:00', total: 1000000 },
+    { t: '2026-12-22T14:00:00', total: 1300000 },
+  ]
+  const fill = inferMissingCloses(rows)
+  const inferred = fill.inferred.find((row) => row.t.startsWith('2026-12-21'))
+  assert(inferred && inferred.basis === 'time-split', '未走按时间分摊')
+  assert(inferred.total === 1075000, `昨日收盘应为 1075000，实际 ${inferred && inferred.total}`)
+  const daily = dailyFromSnapshots(fill.merged)
+  const today = daily.find((row) => row.date === '2026-12-22')
+  assert(today && today.plays === 225000, `次日日增应 225000，实际 ${today && today.plays}`)
+  return `昨收 ${inferred.total} · 次日日增 ${today.plays}`
+})
+
 const failed = results.filter((row) => !row.ok)
 for (const row of results) {
   console.log(`${row.ok ? 'PASS' : 'FAIL'}  ${row.name}${row.detail ? `  — ${row.detail}` : ''}`)
