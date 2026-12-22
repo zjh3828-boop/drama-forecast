@@ -1060,8 +1060,9 @@ function ProjectDetail(props) {
   const lastIsToday = live.last ? dataDayKey(live.last.t) === dataDayKey(Date.now()) : false
   React.useEffect(() => {
     if (!project.snapshots || !project.snapshots.length) return
-    const cleaned = pruneStaleInferred(project.snapshots)
-    if (cleaned.length !== project.snapshots.length) onChange({ snapshots: cleaned })
+    // 打开项目时按当前公式重算推算行（公式改了也能立刻修正旧数据）
+    const filled = inferMissingCloses(project.snapshots)
+    if (JSON.stringify(filled.merged) !== JSON.stringify(project.snapshots)) onChange({ snapshots: filled.merged })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.snapshots])
   const fused = project.snapshots.length ? fuseDailyClose(project.snapshots) : null

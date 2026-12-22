@@ -1419,32 +1419,11 @@ function isCloseRecord(day, row) {
   return localDayKey(time) > day
 }
 
-/** 清理失效的推算行：所在日已有真实收盘，或推算值高于其后的真实记录。 */
-function pruneStaleInferred(rows) {
-  const sorted = rows.slice().sort((a, b) => new Date(a.t) - new Date(b.t))
-  const out = []
-  for (let index = 0; index < sorted.length; index += 1) {
-    const row = sorted[index]
-    if (!row.inferred) {
-      out.push(row)
-      continue
-    }
-    const time = new Date(row.t).getTime()
-    const day = dataDayKey(time)
-    const sameDay = sorted.filter((item) => dataDayKey(new Date(item.t).getTime()) === day)
-    const hasRealClose = sameDay.some((item) => !item.inferred && isCloseRecord(day, item))
-    const nextReal = sorted.slice(index + 1).find((item) => !item.inferred)
-    const invalid = nextReal && Number(nextReal.total) < Number(row.total)
-    if (hasRealClose || invalid) continue
-    out.push(row)
-  }
-  return out
-}
-
 function inferMissingCloses(snapshots, options = {}) {
   const cfg = { ...TIMESERIES_DEFAULTS, ...(options || {}) }
   const source = Array.isArray(snapshots) ? snapshots : []
-  const raw = pruneStaleInferred(source)
+  // 推算行是派生数据：每次都从真实记录重算（公式改动能立刻作用到旧数据）
+  const raw = source.filter((item) => !(item && item.inferred))
   const rows = raw
     .map((item) => ({
       t: new Date(item && item.t).getTime(),
@@ -2635,8 +2614,9 @@ function ProjectDetail(props) {
   const lastIsToday = live.last ? dataDayKey(live.last.t) === dataDayKey(Date.now()) : false
   React.useEffect(() => {
     if (!project.snapshots || !project.snapshots.length) return
-    const cleaned = pruneStaleInferred(project.snapshots)
-    if (cleaned.length !== project.snapshots.length) onChange({ snapshots: cleaned })
+    // 打开项目时按当前公式重算推算行（公式改了也能立刻修正旧数据）
+    const filled = inferMissingCloses(project.snapshots)
+    if (JSON.stringify(filled.merged) !== JSON.stringify(project.snapshots)) onChange({ snapshots: filled.merged })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.snapshots])
   const fused = project.snapshots.length ? fuseDailyClose(project.snapshots) : null
