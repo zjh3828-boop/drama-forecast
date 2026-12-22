@@ -320,6 +320,47 @@ check('旧推算行按新公式重算', () => {
   return `旧 1300000 → 新 ${day.total}`
 })
 
+check('尾段超限：按历史日内进度曲线分摊', () => {
+  const rows = [
+    { t: '2026-12-18T23:59:00', total: 500000 },
+    { t: '2026-12-19T12:00:00', total: 700000 },
+    { t: '2026-12-19T20:00:00', total: 950000 },
+    { t: '2026-12-19T23:59:00', total: 1000000 },
+    { t: '2026-12-20T20:00:00', total: 1450000 },
+    { t: '2026-12-21T14:00:00', total: 1500000 },
+  ]
+  const fill = inferMissingCloses(rows)
+  const inferred = fill.inferred.find((row) => row.t.startsWith('2026-12-20'))
+  assert(inferred && inferred.basis === 'shape', `应走历史曲线，实际 ${inferred && inferred.basis}`)
+  assert(inferred.total === 1458000, `昨收应 1458000，实际 ${inferred && inferred.total}`)
+  const today = dailyFromSnapshots(fill.merged).find((row) => row.date === '2026-12-21')
+  assert(today && today.plays === 42000, `次日日增应 42000，实际 ${today && today.plays}`)
+  return `昨收 ${inferred.total} · 次日日增 ${today.plays}`
+})
+
+check('整天缺失：按日增衰减 + 周期曲线分配', () => {
+  const rows = [
+    { t: '2026-12-16T23:59:00', total: 500000 },
+    { t: '2026-12-17T14:00:00', total: 700000 },
+    { t: '2026-12-17T23:59:00', total: 1000000 },
+    { t: '2026-12-18T14:00:00', total: 1100000 },
+    { t: '2026-12-18T23:59:00', total: 1400000 },
+    { t: '2026-12-19T14:00:00', total: 1500000 },
+    { t: '2026-12-19T23:59:00', total: 1600000 },
+    { t: '2026-12-22T14:00:00', total: 1900000 },
+  ]
+  const fill = inferMissingCloses(rows)
+  const g1 = fill.inferred.find((row) => row.t.startsWith('2026-12-20'))
+  const g2 = fill.inferred.find((row) => row.t.startsWith('2026-12-21'))
+  assert(g1 && g2 && g1.basis === 'gap-decay' && g2.basis === 'gap-decay', '应走日增衰减')
+  const d1 = g1.total - 1600000
+  const d2 = g2.total - g1.total
+  assert(d1 > d2 && d2 > 0, '缺失日的日增应递减')
+  const today = dailyFromSnapshots(fill.merged).find((row) => row.date === '2026-12-22')
+  assert(today && today.plays > 0 && today.plays < d2, '下一天只应分到剩余部分')
+  return `日增 ${Math.round(d1)} → ${Math.round(d2)} → 今天 ${Math.round(today.plays)}`
+})
+
 const failed = results.filter((row) => !row.ok)
 for (const row of results) {
   console.log(`${row.ok ? 'PASS' : 'FAIL'}  ${row.name}${row.detail ? `  — ${row.detail}` : ''}`)

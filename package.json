@@ -1,6 +1,6 @@
 {
     "name":  "@local/drama-forecast",
-    "version": "0.12.3",
+    "version": "0.12.4",
     "private":  true,
     "type":  "module",
     "description":  "短剧跑量看板：多项目、每日一个数、自动趋势与落点外推。",

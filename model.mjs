@@ -1453,6 +1453,84 @@ export function inferMissingCloses(snapshots, options = {}) {
     for (const row of byDay.get(day)) tailPool.push({ day, tod: tsTodOf(row.t), tail: close - row.total })
   }
 
+  // 数据日 D 的起点 = D 00:30（00:30 归日规则），到次日 00:30 结束，共 1440 分钟
+  const dayStartMs = (key) => {
+    const parts = key.split('-').map(Number)
+    return new Date(parts[0], parts[1] - 1, parts[2], 0, 30, 0, 0).getTime()
+  }
+  const daysBetween = (fromKey, toKey) => {
+    const out = []
+    const from = dayStartMs(fromKey)
+    const to = dayStartMs(toKey)
+    for (let cursor = from + 86400000; cursor < to; cursor += 86400000) {
+      const date = new Date(cursor)
+      out.push(`${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`)
+    }
+    return out
+  }
+
+  // ── 历史「日内进度曲线」───────────────────────────────────────
+  // f(m) = 数据日开始后第 m 分钟时，已完成的当日增长占当天总增长的比例。
+  // 只用「当天有真实收盘 + 前一天也是真实收盘 + 两个日历日相邻」的日子来算。
+  const curveSamples = []
+  const growthList = []
+  for (let index = 1; index < days.length; index += 1) {
+    const day = days[index]
+    const prevDay = days[index - 1]
+    const close = dayClose.get(day)
+    const prevClose = dayClose.get(prevDay)
+    if (close === undefined || prevClose === undefined) continue
+    if (Math.round((dayStartMs(day) - dayStartMs(prevDay)) / 86400000) !== 1) continue
+    const total = close - prevClose
+    if (!(total > 0)) continue
+    growthList.push(total)
+    const start = dayStartMs(day)
+    const points = []
+    for (const row of byDay.get(day)) {
+      const minute = Math.max(0, Math.min(1440, (row.t - start) / 60000))
+      const value = Math.max(0, Math.min(1, (row.total - prevClose) / total))
+      points.push({ m: minute, f: value })
+    }
+    points.sort((a, b) => a.m - b.m)
+    if (points.length >= 2 && points[points.length - 1].f >= 0.9) curveSamples.push(points)
+  }
+
+  const progressAt = (minute) => {
+    if (!curveSamples.length) return null
+    let sum = 0
+    for (const points of curveSamples) {
+      let prev = { m: 0, f: 0 }
+      let value = null
+      for (const point of points) {
+        if (point.m <= 0) {
+          prev = point.f > prev.f ? point : prev
+          continue
+        }
+        if (minute <= point.m) {
+          const span = point.m - prev.m
+          value = span > 0 ? prev.f + (point.f - prev.f) * ((minute - prev.m) / span) : point.f
+          break
+        }
+        prev = point
+      }
+      if (value === null) value = prev.f
+      sum += Math.max(0, Math.min(1, value))
+    }
+    return sum / curveSamples.length
+  }
+
+  // 日增衰减比：相邻两个真实收盘日的日增之比，取最近 5 个的中位数
+  const decayRatios = []
+  for (let i = 1; i < growthList.length; i += 1) {
+    if (growthList[i - 1] > 0) decayRatios.push(growthList[i] / growthList[i - 1])
+  }
+  let decayRatio = null
+  if (decayRatios.length) {
+    const recent = decayRatios.slice(-5).sort((a, b) => a - b)
+    const middle = recent.length % 2 ? recent[(recent.length - 1) / 2] : (recent[recent.length / 2 - 1] + recent[recent.length / 2]) / 2
+    decayRatio = Math.max(0.3, Math.min(1.5, middle))
+  }
+
   // 第一遍：有记录但缺收盘的已完成日
   for (let index = 0; index < days.length; index += 1) {
     const day = days[index]
@@ -1482,16 +1560,25 @@ export function inferMissingCloses(snapshots, options = {}) {
     if (nextReal) {
       if (candidate >= nextReal.total && nextReal.total > last.total) {
         // 尾段估计会把下一天已经发生的增长全部吃进来（下一天日增变 0）。
-        // 改为按时间比例分摊：从最后一条到当天数据日结束(次日 00:30)算昨天剩余，
-        // 从数据日结束到这条真实记录算下一天已过的时间。
-        const parts = day.split('-').map(Number)
-        const boundary = new Date(parts[0], parts[1] - 1, parts[2] + 1, 0, 30, 0, 0).getTime()
-        const remainMinutes = Math.max(0, (boundary - last.t) / 60000)
-        const elapsedAfter = Math.max(0, (nextReal.t - boundary) / 60000)
-        const totalSpan = remainMinutes + elapsedAfter
-        const share = totalSpan > 0 ? remainMinutes / totalSpan : 0.5
+        // 用历史日内进度曲线分摊：昨天剩余份额 ∝ (1 − f(m0))，今天已过份额 ∝ f(m1)。
+        const nextRealDay = dataDayKey(nextReal.t)
+        const m0 = Math.max(0, Math.min(1440, (last.t - dayStartMs(day)) / 60000))
+        const m1 = Math.max(0, Math.min(1440, (nextReal.t - dayStartMs(nextRealDay)) / 60000))
+        const f0 = progressAt(m0)
+        const f1 = progressAt(m1)
+        let share = null
+        if (f0 !== null && f1 !== null && (1 - f0) + f1 > 0) share = (1 - f0) / ((1 - f0) + f1)
+        if (share === null) {
+          // 历史不足，退回按分钟数比例
+          const boundary = dayStartMs(nextRealDay)
+          const remainMinutes = Math.max(0, (boundary - last.t) / 60000)
+          const elapsedAfter = Math.max(0, (nextReal.t - boundary) / 60000)
+          share = remainMinutes + elapsedAfter > 0 ? remainMinutes / (remainMinutes + elapsedAfter) : 0.5
+          basis = 'time-split'
+        } else {
+          basis = 'shape'
+        }
         candidate = last.total + (nextReal.total - last.total) * share
-        basis = 'time-split'
       }
       candidate = Math.min(candidate, nextReal.total)
     }
@@ -1499,22 +1586,7 @@ export function inferMissingCloses(snapshots, options = {}) {
     if (candidate > dayClose.get(day) || dayClose.get(day) === undefined) pushClose(day, candidate, basis)
   }
 
-  // 第二遍：整段缺失的日期 → 前一收盘到下一天首条记录之间按天均分
-  const dayStart = (key) => {
-    const parts = key.split('-').map(Number)
-    return new Date(parts[0], parts[1] - 1, parts[2]).getTime()
-  }
-  const daysBetween = (fromKey, toKey) => {
-    const out = []
-    const from = dayStart(fromKey)
-    const to = dayStart(toKey)
-    for (let cursor = from + 86400000; cursor < to; cursor += 86400000) {
-      const date = new Date(cursor)
-      out.push(`${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`)
-    }
-    return out
-  }
-
+  // 第二遍：整段缺失的日期 → 用「日增衰减比 + 日内进度曲线」估算；历史不足才退回按天均分
   for (let index = 0; index < days.length - 1; index += 1) {
     const day = days[index]
     const nextDay = days[index + 1]
@@ -1523,11 +1595,39 @@ export function inferMissingCloses(snapshots, options = {}) {
     const gaps = daysBetween(day, nextDay)
     if (!gaps.length) continue
     const nextFirst = byDay.get(nextDay)[0]
-    const span = gaps.length + 1
     const growth = nextFirst.total - anchor
     if (!(growth > 0)) continue
-    const per = growth / span
-    gaps.forEach((gapDay, order) => pushClose(gapDay, anchor + per * (order + 1), 'gap'))
+
+    let allocated = false
+    if (decayRatio !== null && curveSamples.length) {
+      const m1 = Math.max(0, Math.min(1440, (nextFirst.t - dayStartMs(nextDay)) / 60000))
+      const f1 = progressAt(m1)
+      if (f1 !== null) {
+        const weights = []
+        let power = 1
+        let totalWeight = 0
+        for (let k = 0; k < gaps.length; k += 1) {
+          power *= decayRatio
+          weights.push(power)
+          totalWeight += power
+        }
+        // 下一天到 nextFirst 为止的份额 = f1 × 下一天整天日增 (g0 × r^(n+1))
+        totalWeight += f1 * power * decayRatio
+        if (totalWeight > 0) {
+          const g0 = growth / totalWeight
+          let cumulative = anchor
+          gaps.forEach((gapDay, order) => {
+            cumulative += g0 * weights[order]
+            pushClose(gapDay, cumulative, 'gap-decay')
+          })
+          allocated = true
+        }
+      }
+    }
+    if (!allocated) {
+      const per = growth / (gaps.length + 1)
+      gaps.forEach((gapDay, order) => pushClose(gapDay, anchor + per * (order + 1), 'gap'))
+    }
   }
 
   if (!inferred.length) return { inferred: [], merged: raw }

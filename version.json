@@ -1,28 +1,28 @@
 {
-  "version": "0.12.3",
+  "version": "0.12.4",
   "dsh": "0.3.0-rc.4",
   "releasedAt": "2026-12-22",
-  "notes": "推算行改为每次从真实记录重算（打开项目即修正旧数据）",
+  "notes": "尾段超限改用历史日内进度曲线分摊；整天缺失用日增衰减+曲线估算",
   "files": {
     "index.js": "364b463dcadebd70026ffeda21f3d4bc14db6bdfceac11be800255601f330ed4",
     "browser.mjs": "247a49c8e7b0ed159c91ea348fb533da262aad6a47212378ba6b665c0d67a819",
     "usage.mjs": "6adeda147eb8f9fb023a3047b3105c6e24eb38c431898554f85e79e965179fc3",
     "export.mjs": "4666bab31fb97dc40ffeb0bd1eff7cbfaf7d5eae1dd2eef864cb33532119a173",
-    "model.mjs": "9995bce58d547c5f12a2b2af109364d9995e885acbed7eba64ef820ddd2f0407",
+    "model.mjs": "5b16a31f55c06260f746d2a4e238b835943d8b9e7edd4cfebeef5080ab51bb67",
     "ui.js": "d3b004a18992385314f1cb89847e66fb6ede048430df7320179a0fcf293bcc1a",
-    "client.js": "04e289c431e4e8169283de2147dec2f534c546e0efa26afb8bf252adb5c59d9f",
+    "client.js": "b0614736177ed8a906f24572c061a148a5604e6ea77d8544ae8331331af7c84f",
     "build-client.mjs": "f47693d88c474b607ff3130485a2860b792e7de93ed811d82db7b740578bc922",
     "smoke.mjs": "fe262f0d1d43c9d82e7b33dbd9dfda4d2dac231bb99db3fafc9c24ee44e0cf5a",
-    "integration.mjs": "ce87455a897ee29975b2b72effa74b807b362d7afbce429d5a9cd011d4852cc7",
+    "integration.mjs": "121ff49607120a1af465eb6c0d5ff65919818fd7568efba9b86c6eee2802698a",
     "privacy.mjs": "dd60c1aa365f278bb116cc6abcecb7d666461fc59c5c17011984e25c63244d0a",
     "release.mjs": "6af057507ffcdd8837651908c38debebf750954b4e2815192f60c50c4b804557",
-    "package.json": "b13386fcd5e3b1c9a6efc91ca7443a41fac3a9edce5367770e85a1dc667581df",
+    "package.json": "24c3484bff14dace83d0ede743ed4c243565bbc6928139da56454af2a457531f",
     "cordis.patch.yml": "90b921f1229c23b319bbb1049e632f517f976e28612e967b06b0766f2097ff57",
     "icon.svg": "b7cd82717aa1d1d29c9a87b32d2386483a46c2df53edfd5272201c2a6b85375c",
     "LICENSE": "be0afcf2e6ff52b41c860285c8de6f8da291d60d0696e9489d4580ae62c10362",
     "DISCLAIMER.md": "f6051c8c01135acc9284a46bc821c971c293da319ce0215becc4bffec2b9ef73",
     "locale/en.json": "75ef9ca97f8d512b67c78908e6f0edab77d24e76daef26852120d7d46a07af6a",
     "locale/zh.json": "ac7cb6f0f02e5612ed6799910e95b5bdcbea82a00ed1c89770854875ae0d96d0",
-    "README.md": "4f2dd77002fba36a55cefedfe7ffacf27197f3ed1422cd65bef7c85544050f76"
+    "README.md": "f8046884c9ee1c315cc57b9222d3c6f7701f72196e21156868ed9c7ccfb09cf2"
   }
 }
