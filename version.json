@@ -1,8 +1,8 @@
 {
-  "version": "0.12.4",
-  "dsh": "0.3.0-rc.4",
-  "releasedAt": "2026-12-22",
-  "notes": "尾段超限改用历史日内进度曲线分摊；整天缺失用日增衰减+曲线估算",
+  "version": "0.13.0",
+  "dsh": "0.4.0-rc.2",
+  "releasedAt": "2026-12-30",
+  "notes": "适配 DSH 0.4.0-rc.2：更新 engines.dsh 兼容声明",
   "files": {
     "index.js": "364b463dcadebd70026ffeda21f3d4bc14db6bdfceac11be800255601f330ed4",
     "browser.mjs": "247a49c8e7b0ed159c91ea348fb533da262aad6a47212378ba6b665c0d67a819",
@@ -16,13 +16,13 @@
     "integration.mjs": "121ff49607120a1af465eb6c0d5ff65919818fd7568efba9b86c6eee2802698a",
     "privacy.mjs": "dd60c1aa365f278bb116cc6abcecb7d666461fc59c5c17011984e25c63244d0a",
     "release.mjs": "6af057507ffcdd8837651908c38debebf750954b4e2815192f60c50c4b804557",
-    "package.json": "24c3484bff14dace83d0ede743ed4c243565bbc6928139da56454af2a457531f",
+    "package.json": "53502a83a89ea2a0cb4d64666dad308241a83aaa6da2bd57b9d91cc496d3ca07",
     "cordis.patch.yml": "90b921f1229c23b319bbb1049e632f517f976e28612e967b06b0766f2097ff57",
     "icon.svg": "b7cd82717aa1d1d29c9a87b32d2386483a46c2df53edfd5272201c2a6b85375c",
     "LICENSE": "be0afcf2e6ff52b41c860285c8de6f8da291d60d0696e9489d4580ae62c10362",
     "DISCLAIMER.md": "f6051c8c01135acc9284a46bc821c971c293da319ce0215becc4bffec2b9ef73",
     "locale/en.json": "75ef9ca97f8d512b67c78908e6f0edab77d24e76daef26852120d7d46a07af6a",
     "locale/zh.json": "ac7cb6f0f02e5612ed6799910e95b5bdcbea82a00ed1c89770854875ae0d96d0",
-    "README.md": "f8046884c9ee1c315cc57b9222d3c6f7701f72196e21156868ed9c7ccfb09cf2"
+    "README.md": "aaba9f8cbcf145a4418b674ce8d974b88e690773458f77062e31a59ee632768a"
   }
 }
